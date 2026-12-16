@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import FichaTercero from '@/components/maestros/terceros/FichaTercero.vue';
+import ImportesMoneda from '@/components/maestros/terceros/ImportesMoneda.vue';
+import { BotonExportar } from '@/components/maestros';
+import { puedeActual } from '@/lib/permisos';
 import { Mail, Phone, Plus, Truck } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import ProveedorController from '@/actions/App/Http/Controllers/Maestros/ProveedorController';
 import {
     AccionesFila,
@@ -21,7 +25,7 @@ import type {
 import { Button } from '@/components/ui/button';
 import { useListado } from '@/composables/useListado';
 import { useMantenimiento } from '@/composables/useMantenimiento';
-import { cant, soles } from '@/lib/formato';
+import { cant } from '@/lib/formato';
 import type { Columna, FiltrosBase, Paginado } from '@/types/maestros';
 
 const props = defineProps<{
@@ -39,9 +43,12 @@ defineOptions({
     },
 });
 
-const { filtros, ordenar, irA } = useListado(props.filtros);
+const { filtros, ordenar, irA, hayFiltros, restablecer } = useListado(
+    props.filtros,
+);
 
 const m = useMantenimiento<Proveedor, DatosProveedor>({
+    ficha: (id) => ProveedorController.ficha.url(id),
     store: ProveedorController.store,
     update: ProveedorController.update,
     destroy: ProveedorController.destroy,
@@ -82,13 +89,18 @@ const m = useMantenimiento<Proveedor, DatosProveedor>({
     }),
 });
 const { form } = m;
+const abierta = ref(false);
+const ficha = ref('');
+function consultar(fila: { id: number }) {
+    ficha.value = ProveedorController.ficha.url(fila.id);
+    abierta.value = true;
+}
 
 const filtroMoneda = computed(() => [
     { value: '', label: 'Todas las monedas' },
     ...props.monedas.map((x) => ({ value: String(x.id), label: x.codigo })),
 ]);
-const contactoPrincipal = (p: Proveedor) =>
-    p.contactos.find((c) => c.principal) ?? p.contactos[0];
+const contactoPrincipal = (p: Proveedor) => p.contacto_principal;
 
 const columnas: Columna[] = [
     { key: 'numero_documento', label: 'RUC', sortable: true, class: 'w-32' },
@@ -105,7 +117,6 @@ const columnas: Columna[] = [
     {
         key: 'deuda',
         label: 'Por pagar',
-        sortable: true,
         align: 'right',
         class: 'w-32',
     },
@@ -119,13 +130,23 @@ const columnas: Columna[] = [
         descripcion="Droguerías y laboratorios a los que se compra y se solicita cotización"
         :icono="Truck"
     >
-        <template #acciones>
-            <Button size="sm" @click="m.nuevo()"
+        <template #acciones
+            ><BotonExportar />
+            <Button v-if="puedeActual('crear')" size="sm" @click="m.nuevo()"
                 ><Plus /> Nuevo proveedor</Button
             >
         </template>
 
+        <p
+            role="status"
+            v-if="m.cargando.value || m.fallo.value"
+            class="text-sm"
+        >
+            {{ m.fallo.value || 'Cargando ficha…' }}
+        </p>
         <BarraFiltros
+            :limpiable="hayFiltros || !!filtros.estado"
+            @limpiar="restablecer"
             v-model:q="filtros.q"
             v-model:estado="filtros.estado"
             placeholder="RUC, razón social, nombre comercial, correo…"
@@ -143,7 +164,7 @@ const columnas: Columna[] = [
             :sort="filtros.sort"
             :dir="filtros.dir"
             @ordenar="ordenar"
-            @fila="m.editar"
+            @fila="consultar"
         >
             <template #cell-numero_documento="{ fila }"
                 ><span class="font-mono text-xs">{{
@@ -189,12 +210,9 @@ const columnas: Columna[] = [
             <template #cell-productos_count="{ fila }">{{
                 cant(fila.productos_count)
             }}</template>
-            <template #cell-deuda="{ fila }">
-                <span v-if="Number(fila.deuda ?? 0) > 0">{{
-                    soles(fila.deuda)
-                }}</span>
-                <span v-else class="text-muted-foreground">—</span>
-            </template>
+            <template #cell-deuda="{ fila }"
+                ><ImportesMoneda :importes="fila.compras"
+            /></template>
             <template #cell-activo="{ fila }"
                 ><EstadoActivo :activo="fila.activo"
             /></template>
@@ -202,7 +220,15 @@ const columnas: Columna[] = [
                 <AccionesFila
                     @editar="m.editar(fila)"
                     @eliminar="m.confirmarEliminar(fila)"
-                />
+                >
+                    <button
+                        type="button"
+                        class="rounded px-2 py-1 text-xs font-medium hover:bg-muted"
+                        @click="consultar(fila)"
+                    >
+                        Ficha
+                    </button></AccionesFila
+                >
             </template>
         </TablaDatos>
 
@@ -212,7 +238,8 @@ const columnas: Columna[] = [
             @ir="irA"
         />
 
-        <template #dialogos>
+        <template #dialogos
+            ><FichaTercero v-model="abierta" :url="ficha" proveedor />
             <DialogoFormulario
                 v-model:abierto="m.abierto.value"
                 :titulo="
@@ -220,6 +247,8 @@ const columnas: Columna[] = [
                 "
                 :descripcion="m.editando.value?.razon_social"
                 :procesando="form.processing"
+                :cambios="form.isDirty"
+                :errores="form.errors"
                 ancho="xl"
                 @guardar="m.guardar"
             >

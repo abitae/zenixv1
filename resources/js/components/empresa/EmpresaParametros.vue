@@ -22,16 +22,17 @@ const costeo = [
     { value: 'PROMEDIO_PONDERADO', label: 'Promedio ponderado' },
     { value: 'FIFO', label: 'FIFO (primero en entrar)' },
 ];
-const monedasCuenta = [
-    { value: 'PEN', label: 'PEN' },
-    { value: 'USD', label: 'USD' },
-];
-
+const monedasCuenta = computed(() =>
+    props.monedas.map((m) => ({ value: m.codigo, label: m.codigo })),
+);
 const hayCuentas = () => props.form.cuentas_bancarias.length > 0;
 const agregarCuenta = () =>
     props.form.cuentas_bancarias.push({
         banco: '',
-        moneda: 'PEN',
+        moneda:
+            props.monedas.find((m) => m.id === props.form.moneda_id)?.codigo ??
+            props.monedas[0]?.codigo ??
+            '',
         cuenta: '',
         cci: '',
     });
@@ -50,28 +51,33 @@ const errorCuenta = (i: number, campo: keyof Cuenta) =>
             <div class="grid grid-cols-12 gap-3 p-4">
                 <Campo
                     label="Moneda base"
+                    ayuda="Se define en Configuración › Monedas."
                     :error="form.errors.moneda_id"
                     class="col-span-6 sm:col-span-4"
                 >
                     <CampoSelect
                         v-model="form.moneda_id"
+                        disabled
                         :opciones="opcionesMoneda"
                         vacio="— Seleccione —"
                     />
                 </Campo>
                 <Campo
                     label="Método de costeo"
+                    ayuda="El Kardex utiliza promedio ponderado. FIFO no está implementado."
                     requerido
                     :error="form.errors.metodo_costeo"
                     class="col-span-6 sm:col-span-4"
                 >
                     <CampoSelect
                         v-model="form.metodo_costeo"
+                        disabled
                         :opciones="costeo"
                     />
                 </Campo>
                 <Campo
                     label="Zona horaria"
+                    ayuda="Preferencia guardada. El sistema usa la zona del servidor."
                     requerido
                     :error="form.errors.zona_horaria"
                     class="col-span-12 sm:col-span-4"
@@ -95,6 +101,7 @@ const errorCuenta = (i: number, campo: keyof Cuenta) =>
                 </Campo>
                 <Campo
                     label="Decimales en precios"
+                    ayuda="Preferencia guardada, sin efecto global."
                     requerido
                     :error="form.errors.decimales_precio"
                     class="col-span-4 sm:col-span-3"
@@ -120,20 +127,21 @@ const errorCuenta = (i: number, campo: keyof Cuenta) =>
                         class="text-right"
                     />
                 </Campo>
-                <div
+                <fieldset
+                    disabled
                     class="col-span-12 grid gap-3 rounded-md border bg-muted/30 p-3 sm:grid-cols-2"
                 >
                     <Interruptor
                         v-model="form.permitir_stock_negativo"
                         label="Permitir stock negativo"
-                        descripcion="No recomendado: rompe la trazabilidad por lote."
+                        descripcion="Sin efecto. Almacén exige stock disponible."
                     />
                     <Interruptor
                         v-model="form.permitir_vender_bajo_costo"
                         label="Permitir vender bajo el costo"
-                        descripcion="Si está apagado, se pide autorización."
+                        descripcion="Sin efecto. Función pendiente en Ventas."
                     />
-                </div>
+                </fieldset>
             </div>
         </section>
 

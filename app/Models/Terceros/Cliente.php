@@ -72,9 +72,9 @@ class Cliente extends Model
         return $this->hasMany(Cobro::class);
     }
 
-    /** Deuda pendiente: suma de saldos de comprobantes emitidos. */
-    public function deudaPendiente(): float
+    /** Saldo de comprobantes emitidos en la moneda indicada. */
+    public function deudaPendiente(string $codigo = 'PEN'): float
     {
-        return (float) $this->ventas()->where('estado', 'EMITIDA')->sum('saldo');
+        return (float) $this->ventas()->where('estado', 'EMITIDA')->whereHas('moneda', fn ($m) => $m->where('codigo', $codigo))->sum('saldo');
     }
 }

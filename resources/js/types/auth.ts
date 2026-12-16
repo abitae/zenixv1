@@ -1,5 +1,7 @@
 export type User = {
     id: number;
+    rol?: 'administrador' | 'colaborador';
+    permisos?: string[] | null;
     name: string;
     email: string;
     avatar?: string;

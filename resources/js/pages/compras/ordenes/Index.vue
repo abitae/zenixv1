@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { puedeActual, puede } from '@/lib/permisos';
 import { Link, router } from '@inertiajs/vue3';
 import { PackageCheck, Printer, ShoppingCart, X } from '@lucide/vue';
+import RecepcionController from '@/actions/App/Http/Controllers/Almacen/RecepcionController';
 import { computed, ref } from 'vue';
-import ComprobanteCompraController from '@/actions/App/Http/Controllers/Compras/ComprobanteCompraController';
 import OrdenCompraController from '@/actions/App/Http/Controllers/Compras/OrdenCompraController';
 import RequerimientoController from '@/actions/App/Http/Controllers/Compras/RequerimientoController';
 import { condicionPago, ESTADOS_OC } from '@/components/compras/requerimientos';
@@ -302,28 +303,30 @@ const columnas: Columna[] = [
                     class="inline-flex items-center gap-0.5 opacity-70 transition-opacity group-hover/fila:opacity-100"
                 >
                     <Tooltip
-                        v-if="['APROBADA', 'PARCIAL'].includes(fila.estado)"
+                        v-if="
+                            puede('almacen.recepciones.crear') &&
+                            ['APROBADA', 'PARCIAL'].includes(fila.estado)
+                        "
                     >
                         <TooltipTrigger as-child>
                             <Link
                                 :href="
-                                    ComprobanteCompraController.create({
+                                    RecepcionController.create({
                                         query: { orden: fila.id },
                                     })
                                 "
                                 class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-                                :aria-label="`Registrar comprobante de ${fila.numero}`"
+                                :aria-label="`Recibir mercadería de ${fila.numero}`"
                             >
                                 <PackageCheck class="size-3.5" />
                             </Link>
                         </TooltipTrigger>
-                        <TooltipContent
-                            >Registrar comprobante / recepción</TooltipContent
-                        >
+                        <TooltipContent>Recibir mercadería</TooltipContent>
                     </Tooltip>
                     <Tooltip>
                         <TooltipTrigger as-child>
                             <button
+                                v-if="puedeActual('exportar')"
                                 type="button"
                                 class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                                 :aria-label="`Imprimir ${fila.numero}`"

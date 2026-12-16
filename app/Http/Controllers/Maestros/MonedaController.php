@@ -23,8 +23,12 @@ class MonedaController extends CatalogoController
 
     protected function reglas(Request $request, ?Model $registro): array
     {
+        if (is_string($request->codigo)) {
+            $request->merge(['codigo' => strtoupper(trim($request->codigo))]);
+        }
+
         return [
-            'codigo' => ['required', 'string', 'size:3', Rule::unique('monedas')->ignore($registro)],
+            'codigo' => ['required', 'string', 'regex:/^[A-Z]{3}$/', Rule::unique('monedas')->ignore($registro)],
             'nombre' => ['required', 'string', 'max:50'],
             'simbolo' => ['required', 'string', 'max:5'],
             'es_base' => ['boolean'],
@@ -40,12 +44,7 @@ class MonedaController extends CatalogoController
     protected function guardar(Model $registro, array $datos, Request $request): Model
     {
         $datos['codigo'] = strtoupper($datos['codigo']);
-        $registro->fill($datos)->save();
 
-        if ($registro->es_base) {
-            Moneda::query()->whereKeyNot($registro->id)->update(['es_base' => false]);
-        }
-
-        return $registro;
+        return $this->guardarPredeterminado($registro, $datos, 'es_base');
     }
 }

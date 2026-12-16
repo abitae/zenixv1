@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
+import PestanasTablas from '@/components/almacen/PestanasTablas.vue';
 import { FolderTree, Plus } from '@lucide/vue';
 import { computed } from 'vue';
 import CategoriaController from '@/actions/App/Http/Controllers/Maestros/CategoriaController';
@@ -41,7 +43,8 @@ const props = defineProps<{
 defineOptions({
     layout: {
         breadcrumbs: [
-            { title: 'Productos' },
+            { title: 'Almacén' },
+            { title: 'Tablas de productos' },
             { title: 'Categorías', href: CategoriaController.index().url },
         ],
     },
@@ -107,10 +110,12 @@ const columnas: Columna[] = [
         :icono="FolderTree"
     >
         <template #acciones>
-            <Button size="sm" @click="m.nuevo()"
+            <Button v-if="puedeActual('crear')" size="sm" @click="m.nuevo()"
                 ><Plus /> Nueva categoría</Button
             >
         </template>
+
+        <PestanasTablas />
 
         <BarraFiltros
             v-model:q="filtros.q"

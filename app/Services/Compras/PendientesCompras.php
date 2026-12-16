@@ -5,6 +5,7 @@ namespace App\Services\Compras;
 use App\Models\Compras\Compra;
 use App\Models\Compras\OrdenCompra;
 use App\Models\Cotizaciones\SolicitudCotizacion;
+use App\Models\Inventario\Recepcion;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -43,6 +44,7 @@ class PendientesCompras
                 ->whereDoesntHave('ordenesCompra', fn (Builder $q) => $q->where('estado', '!=', 'ANULADA'))
                 ->count(),
             'ordenes_por_recibir' => OrdenCompra::query()->whereIn('estado', CompraService::ORDENES_PENDIENTES)->count(),
+            'recepciones_por_facturar' => Recepcion::query()->where('estado', 'REGISTRADA')->where('estado_facturacion', '!=', 'FACTURADA')->count(),
             'ordenes_entrega_vencida' => $this->ordenesEntregaVencida()->count(),
             'cuentas_vencidas' => $this->montosPorMoneda($this->cuentasVencidas()),
             'cuentas_por_vencer' => $this->montosPorMoneda($this->deuda()

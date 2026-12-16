@@ -9,8 +9,10 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Base para los mantenimientos de tablas maestras: listado con búsqueda, filtros, orden y paginación,
@@ -20,6 +22,8 @@ use Inertia\Response;
  */
 abstract class CatalogoController extends Controller
 {
+    use ProtegeConfiguracion;
+
     /** @var class-string<Model> */
     protected string $modelo;
 
@@ -69,7 +73,7 @@ abstract class CatalogoController extends Controller
     /** Claves de filtros propios que se devuelven a la vista. */
     protected array $filtrosExtra = [];
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|StreamedResponse
     {
         $query = $this->consulta($request);
 
@@ -91,8 +95,13 @@ abstract class CatalogoController extends Controller
         $dir = $request->input('dir') === 'desc' ? 'desc' : 'asc';
         $perPage = in_array((int) $request->input('per_page'), [10, 20, 50, 100], true) ? (int) $request->input('per_page') : 20;
 
+        $query->orderBy($sort, $dir)->orderBy('id');
+        if ($this instanceof TerceroController && $request->input('exportar') === 'csv') {
+            return $this->exportacion($query);
+        }
+
         return Inertia::render($this->vista, [
-            'registros' => $query->orderBy($sort, $dir)->paginate($perPage)->withQueryString(),
+            'registros' => $query->paginate($perPage)->withQueryString(),
             'filtros' => [
                 'q' => $request->input('q', ''),
                 'estado' => $request->input('estado', ''),
@@ -109,7 +118,12 @@ abstract class CatalogoController extends Controller
     {
         $datos = $request->validate($this->reglas($request, null), [], $this->atributos());
 
-        DB::transaction(fn () => $this->guardar(new $this->modelo, $datos, $request));
+        $registro = DB::transaction(function () use ($datos, $request) {
+            $this->bloquearConfiguracion();
+
+            return $this->guardar(new $this->modelo, $datos, $request);
+        }, 3);
+        $this->auditar($registro, 'alta');
 
         return $this->ok("{$this->etiqueta} registrado correctamente.");
     }
@@ -119,17 +133,34 @@ abstract class CatalogoController extends Controller
         $registro = $this->modelo::query()->findOrFail($id);
         $datos = $request->validate($this->reglas($request, $registro), [], $this->atributos());
 
-        DB::transaction(fn () => $this->guardar($registro, $datos, $request));
+        $registro = DB::transaction(function () use ($id, $datos, $request) {
+            $this->bloquearConfiguracion();
+            $registro = $this->modelo::query()->lockForUpdate()->findOrFail($id);
+            if ($this instanceof TerceroController) {
+                $this->comprobarVersion($registro, $request);
+            }
+
+            return $this->guardar($registro, $datos, $request);
+        }, 3);
+        $this->auditar($registro, 'edición');
 
         return $this->ok("{$this->etiqueta} actualizado correctamente.");
     }
 
     public function destroy(int $id): RedirectResponse
     {
-        $registro = $this->modelo::query()->findOrFail($id);
-
         try {
-            $registro->delete();
+            $registro = DB::transaction(function () use ($id) {
+                $this->bloquearConfiguracion();
+                $registro = $this->modelo::query()->lockForUpdate()->findOrFail($id);
+                $this->comprobarBaja($registro);
+                $registro->delete();
+
+                return $registro;
+            }, 3);
+            $this->auditar($registro, 'eliminación');
+        } catch (ValidationException $e) {
+            return $this->error($e->getMessage());
         } catch (QueryException) {
             $sugerencia = $this->tieneActivo ? ' Puedes desactivarlo.' : '';
 

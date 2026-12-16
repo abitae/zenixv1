@@ -39,7 +39,17 @@ export type Producto = {
     forma_farmaceutica: Ref | null;
     unidad_minima: { id: number; codigo: string; nombre: string } | null;
     presentaciones: (Presentacion & { id: number })[];
-    stock_total: string | null;
+};
+
+/** Fila del listado de productos: catálogo más existencias (en unidad mínima). */
+export type FilaProducto = Producto & {
+    stock: string | number;
+    reservado: string | number;
+    disponible: string | number;
+    valorizado: string | number;
+    proximo_vencimiento: string | null;
+    almacenes_bajo_minimo: number;
+    almacenes_sobre_maximo: number;
 };
 
 export type DatosProducto = Omit<
@@ -49,7 +59,6 @@ export type DatosProducto = Omit<
     | 'laboratorio'
     | 'forma_farmaceutica'
     | 'unidad_minima'
-    | 'stock_total'
     | 'presentaciones'
 > & {
     presentaciones: Presentacion[];

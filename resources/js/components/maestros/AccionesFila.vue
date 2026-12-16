@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
 import { Pencil, Trash2 } from '@lucide/vue';
 import {
     Tooltip,
@@ -16,7 +17,7 @@ const emit = defineEmits<{ editar: []; eliminar: [] }>();
         class="inline-flex items-center gap-0.5 opacity-70 transition-opacity group-hover/fila:opacity-100"
     >
         <slot />
-        <Tooltip>
+        <Tooltip v-if="puedeActual('editar')">
             <TooltipTrigger as-child>
                 <button
                     type="button"
@@ -29,7 +30,7 @@ const emit = defineEmits<{ editar: []; eliminar: [] }>();
             </TooltipTrigger>
             <TooltipContent>Editar</TooltipContent>
         </Tooltip>
-        <Tooltip v-if="eliminar">
+        <Tooltip v-if="eliminar && puedeActual('eliminar')">
             <TooltipTrigger as-child>
                 <button
                     type="button"

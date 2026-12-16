@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import Campo from '@/components/maestros/Campo.vue';
 import CampoSelect from '@/components/maestros/CampoSelect.vue';
 import Interruptor from '@/components/maestros/Interruptor.vue';
@@ -64,6 +64,8 @@ const columnasDireccion = [
     { key: 'telefono', label: 'Teléfono', class: 'w-28' },
     { key: 'principal', label: 'Ppal.', class: 'w-12 text-center' },
 ];
+const locales = useTemplateRef('locales');
+const irALocales = () => locales.value?.querySelector('button')?.focus();
 </script>
 
 <template>
@@ -73,6 +75,13 @@ const columnasDireccion = [
                 class="col-span-12 mb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
             >
                 Identificación
+                <button
+                    type="button"
+                    class="ml-3 text-xs normal-case underline"
+                    @click="irALocales"
+                >
+                    Locales ({{ form.direcciones.length }})
+                </button>
             </legend>
             <Campo
                 label="Tipo doc."
@@ -120,6 +129,7 @@ const columnasDireccion = [
             </Campo>
             <Campo
                 label="Autorización DIGEMID"
+                :requerido="['FARMACIA', 'BOTICA'].includes(form.tipo_cliente)"
                 :error="form.errors.autorizacion_digemid"
                 ayuda="Obligatorio para farmacias y boticas."
                 class="col-span-6 sm:col-span-4"
@@ -243,7 +253,7 @@ const columnasDireccion = [
             </div>
         </fieldset>
 
-        <div class="border-t pt-3">
+        <div ref="locales" class="border-t pt-3">
             <TablaHijos
                 v-model="form.direcciones"
                 titulo="Locales y direcciones de entrega"

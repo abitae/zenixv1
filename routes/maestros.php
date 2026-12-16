@@ -14,6 +14,7 @@ use App\Http\Controllers\Maestros\ProveedorController;
 use App\Http\Controllers\Maestros\SerieController;
 use App\Http\Controllers\Maestros\UnidadMedidaController;
 use App\Http\Controllers\Maestros\VendedorController;
+use App\Http\Middleware\AccesoMaestros;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -23,20 +24,20 @@ use Illuminate\Support\Facades\Route;
 | Cada mantenimiento expone index (listado), store, update y destroy.
 */
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified', AccesoMaestros::class])->group(function () {
     $mantenimientos = [
         // Configuración
         'configuracion/sucursales' => AlmacenController::class,
         'configuracion/series' => SerieController::class,
         'configuracion/monedas' => MonedaController::class,
         'configuracion/metodos-pago' => MetodoPagoController::class,
-        // Productos
-        'productos' => ProductoController::class,
-        'productos/categorias' => CategoriaController::class,
-        'productos/laboratorios' => LaboratorioController::class,
-        'productos/unidades-medida' => UnidadMedidaController::class,
-        'productos/formas-farmaceuticas' => FormaFarmaceuticaController::class,
-        'productos/listas-precio' => ListaPrecioController::class,
+        // Almacén: catálogo de productos y sus tablas
+        'almacen/productos' => ProductoController::class,
+        'almacen/categorias' => CategoriaController::class,
+        'almacen/laboratorios' => LaboratorioController::class,
+        'almacen/unidades-medida' => UnidadMedidaController::class,
+        'almacen/formas-farmaceuticas' => FormaFarmaceuticaController::class,
+        'almacen/listas-precio' => ListaPrecioController::class,
         // Terceros
         'terceros/clientes' => ClienteController::class,
         'terceros/proveedores' => ProveedorController::class,
@@ -46,10 +47,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     foreach ($mantenimientos as $uri => $controlador) {
         $nombre = str_replace(['/', '-'], ['.', '_'], $uri);
         Route::get($uri, [$controlador, 'index'])->name("{$nombre}.index");
+        if (str_starts_with($uri, 'terceros/')) {
+            Route::get("{$uri}/{id}/ficha", [$controlador, 'ficha'])->whereNumber('id')->name("{$nombre}.ficha");
+        }
         Route::post($uri, [$controlador, 'store'])->name("{$nombre}.store");
         Route::put("{$uri}/{id}", [$controlador, 'update'])->whereNumber('id')->name("{$nombre}.update");
         Route::delete("{$uri}/{id}", [$controlador, 'destroy'])->whereNumber('id')->name("{$nombre}.destroy");
     }
+
+    Route::get('almacen/productos/{id}', [ProductoController::class, 'show'])->whereNumber('id')->name('almacen.productos.show');
 
     Route::get('configuracion/empresa', [EmpresaController::class, 'edit'])->name('configuracion.empresa.edit');
     // POST para permitir la subida de logotipos (multipart)

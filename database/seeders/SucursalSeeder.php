@@ -27,6 +27,7 @@ class SucursalSeeder extends Seeder
         'BOLETA' => ['B00', true],
         'NOTA_CREDITO' => ['FC0', true],
         'NOTA_VENTA' => ['NV0', false],
+        'COTIZACION_VENTA' => ['CV0', false],
         'PEDIDO' => ['PD0', false],
         'COBRO' => ['CB0', false],
         'TRANSFERENCIA' => ['TR0', false],

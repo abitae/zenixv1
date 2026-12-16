@@ -13,7 +13,7 @@ class ListadosComprasTest extends TestCase
 
     public function test_lista_las_ordenes_de_compra(): void
     {
-        $this->withoutVite()->actingAs(User::factory()->create())
+        $this->withoutVite()->actingAs(User::factory()->administrador()->create())
             ->get(route('compras.ordenes_compra.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
@@ -24,7 +24,7 @@ class ListadosComprasTest extends TestCase
 
     public function test_lista_las_cuentas_por_pagar(): void
     {
-        $this->withoutVite()->actingAs(User::factory()->create())
+        $this->withoutVite()->actingAs(User::factory()->administrador()->create())
             ->get(route('compras.cuentas_pagar.index', ['estado' => 'vencidas', 'q' => 'F001']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
@@ -36,7 +36,7 @@ class ListadosComprasTest extends TestCase
 
     public function test_lista_las_cotizaciones_recibidas(): void
     {
-        $this->withoutVite()->actingAs(User::factory()->create())
+        $this->withoutVite()->actingAs(User::factory()->administrador()->create())
             ->get(route('compras.cotizaciones.index', ['estado' => 'GANADORA', 'q' => 'abc']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page

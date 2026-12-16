@@ -13,6 +13,7 @@ use App\Models\Configuracion\Moneda;
 use App\Models\Configuracion\TipoCambio;
 use App\Models\Inventario\Almacen;
 use App\Models\Inventario\Lote;
+use App\Models\Inventario\RecepcionDetalle;
 use App\Models\Productos\ProductoPresentacion;
 use App\Models\Terceros\Proveedor;
 use App\Services\Compras\CompraService;
@@ -28,7 +29,8 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Comprobantes de compra (boletas, facturas, notas de venta y otros documentos de proveedores): registro con ingreso al almacén y anulación.
+ * Comprobantes de compra (boletas, facturas, notas de venta y otros documentos de proveedores).
+ * Con orden de compra facturan lo recibido por el almacén; sin orden (compra directa) ingresan la mercadería.
  */
 class ComprobanteCompraController extends Controller
 {
@@ -120,14 +122,10 @@ class ComprobanteCompraController extends Controller
 
         return Inertia::render('compras/comprobantes/Formulario', [
             'orden' => $orden,
-            'ordenesPendientes' => OrdenCompra::query()
-                ->whereIn('estado', CompraService::ORDENES_PENDIENTES)
-                ->with('proveedor:id,razon_social')
-                ->orderByDesc('fecha')
-                ->limit(200)
-                ->get(['id', 'numero', 'fecha', 'proveedor_id', 'estado']),
-            'proveedores' => Proveedor::query()->where('activo', true)->orderBy('razon_social')
-                ->get(['id', 'numero_documento', 'razon_social', 'moneda_id', 'dias_credito']),
+            // Órdenes con mercadería recibida que falta facturar
+            'urlOrdenes' => route('compras.comprobantes.ordenes'),
+            'urlProveedores' => route('compras.comprobantes.proveedores'),
+            'proveedorInicial' => $orden ? Proveedor::query()->find($orden['proveedor_id'], ['id', 'numero_documento', 'razon_social', 'moneda_id', 'dias_credito']) : null,
             'almacenes' => Almacen::query()->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre']),
             'almacenDefecto' => $request->user()->almacen_defecto_id
                 ?? Almacen::query()->where('es_principal', true)->value('id'),
@@ -181,7 +179,9 @@ class ComprobanteCompraController extends Controller
     {
         $compra = $this->servicio->registrar($this->validar($request), $request->user());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => "Comprobante {$compra->numero_completo} registrado; la mercadería ingresó al almacén."]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $compra->ingresa_stock
+            ? "Comprobante {$compra->numero_completo} registrado; la mercadería ingresó al almacén."
+            : "Comprobante {$compra->numero_completo} registrado y vinculado a lo recibido en almacén."]);
 
         return to_route('compras.comprobantes.show', $compra);
     }
@@ -213,70 +213,79 @@ class ComprobanteCompraController extends Controller
     {
         $this->servicio->anular($comprobante, $request->user());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => "Comprobante {$comprobante->numero_completo} anulado; se retiró la mercadería del almacén."]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $comprobante->ingresa_stock
+            ? "Comprobante {$comprobante->numero_completo} anulado; se retiró la mercadería del almacén."
+            : "Comprobante {$comprobante->numero_completo} anulado; lo recibido queda otra vez por facturar."]);
 
         return to_route('compras.comprobantes.show', $comprobante);
     }
 
     /* ---------------------------------------------------------------- */
 
-    /** Orden de compra con sus líneas pendientes de recibir, para precargar el formulario. */
+    /** Orden de compra con lo recibido en almacén que falta facturar, para precargar el formulario. */
     private function ordenParaFormulario(int $id): ?array
     {
-        $orden = OrdenCompra::query()
-            ->whereIn('estado', CompraService::ORDENES_PENDIENTES)
-            ->with([
-                'detalles' => fn ($q) => $q->orderBy('id'),
-                'detalles.producto:id,codigo,nombre,concentracion,laboratorio_id',
-                'detalles.producto.laboratorio:id,nombre',
-                'detalles.producto.presentaciones' => fn ($q) => $q->where('activo', true)->orderBy('factor'),
-            ])
-            ->find($id);
-
+        $orden = OrdenCompra::query()->where('estado', '!=', 'ANULADA')->find($id);
         if (! $orden) {
             return null;
         }
+
+        $lineas = RecepcionDetalle::query()
+            ->whereHas('recepcion', fn (Builder $r) => $r->where('orden_compra_id', $orden->id)->where('estado', 'REGISTRADA'))
+            ->whereColumn('cantidad_facturada', '<', 'cantidad')
+            ->with([
+                'recepcion:id,numero,fecha,almacen_id',
+                'ordenCompraDetalle:id,cantidad,precio_unitario,descuento',
+                'lote:id,numero_lote,fecha_vencimiento',
+                'producto:id,codigo,nombre,concentracion,laboratorio_id',
+                'producto.laboratorio:id,nombre',
+                'producto.presentaciones' => fn ($q) => $q->where('activo', true)->orderBy('factor'),
+            ])
+            ->orderBy('recepcion_id')
+            ->orderBy('id')
+            ->get();
 
         return [
             'id' => $orden->id,
             'numero' => $orden->numero,
             'proveedor_id' => $orden->proveedor_id,
-            'almacen_id' => $orden->almacen_id,
+            'almacen_id' => $lineas->first()?->recepcion->almacen_id ?? $orden->almacen_id,
             'moneda_id' => $orden->moneda_id,
             'tipo_cambio' => (float) $orden->tipo_cambio,
             'condicion_pago' => $orden->condicion_pago,
-            'items' => $orden->detalles
-                ->map(fn ($d) => ['d' => $d, 'pendiente' => round((float) $d->cantidad - (float) $d->cantidad_recibida, 3)])
-                ->filter(fn ($x) => $x['pendiente'] > 0)
-                ->map(fn ($x) => [
-                    'orden_compra_detalle_id' => $x['d']->id,
-                    'producto_id' => $x['d']->producto_id,
-                    'producto_presentacion_id' => $x['d']->producto_presentacion_id,
-                    'cantidad' => $x['pendiente'],
-                    'pendiente' => $x['pendiente'],
-                    'bonificacion' => 0,
-                    'precio_unitario' => (float) $x['d']->precio_unitario,
-                    // Descuento proporcional a lo pendiente
-                    'descuento' => (float) $x['d']->cantidad > 0
-                        ? round((float) $x['d']->descuento * $x['pendiente'] / (float) $x['d']->cantidad, 2)
-                        : 0,
-                    'numero_lote' => '',
-                    'fecha_vencimiento' => '',
+            'items' => $lineas->map(function (RecepcionDetalle $r) {
+                $porFacturar = $r->porFacturar();
+                $oc = $r->ordenCompraDetalle;
+
+                return [
+                    'orden_compra_detalle_id' => $r->orden_compra_detalle_id,
+                    'recepcion_detalle_id' => $r->id,
+                    'recepcion' => $r->recepcion->numero,
+                    'producto_id' => $r->producto_id,
+                    'producto_presentacion_id' => $r->producto_presentacion_id,
+                    'cantidad' => $porFacturar,
+                    'pendiente' => $porFacturar,
+                    'bonificacion' => (float) $r->bonificacion,
+                    'precio_unitario' => (float) $oc->precio_unitario,
+                    // Descuento de la orden, proporcional a lo que se factura
+                    'descuento' => (float) $oc->cantidad > 0 ? round((float) $oc->descuento * $porFacturar / (float) $oc->cantidad, 2) : 0,
+                    'numero_lote' => $r->lote->numero_lote,
+                    'fecha_vencimiento' => $r->lote->fecha_vencimiento->toDateString(),
                     'producto' => [
-                        'id' => $x['d']->producto->id,
-                        'codigo' => $x['d']->producto->codigo,
-                        'nombre' => $x['d']->producto->nombre,
-                        'concentracion' => $x['d']->producto->concentracion,
-                        'laboratorio' => $x['d']->producto->laboratorio?->nombre,
-                        'presentaciones' => $x['d']->producto->presentaciones->map(fn ($p) => [
+                        'id' => $r->producto->id,
+                        'codigo' => $r->producto->codigo,
+                        'nombre' => $r->producto->nombre,
+                        'concentracion' => $r->producto->concentracion,
+                        'laboratorio' => $r->producto->laboratorio?->nombre,
+                        'presentaciones' => $r->producto->presentaciones->map(fn ($p) => [
                             'id' => $p->id,
                             'nombre' => $p->nombre,
                             'factor' => (float) $p->factor,
                             'es_compra' => (bool) $p->es_compra,
                         ])->values(),
                     ],
-                ])
-                ->values(),
+                ];
+            })->values(),
         ];
     }
 
@@ -296,6 +305,7 @@ class ComprobanteCompraController extends Controller
             'observacion' => ['nullable', 'string', 'max:255'],
             'items' => ['required', 'array', 'min:1', 'max:300'],
             'items.*.orden_compra_detalle_id' => ['nullable', 'integer'],
+            'items.*.recepcion_detalle_id' => ['nullable', 'integer'],
             'items.*.producto_id' => ['required', 'integer', Rule::exists('productos', 'id')],
             'items.*.producto_presentacion_id' => ['required', 'integer', function (string $attr, mixed $valor, Closure $fail) use ($request) {
                 $productoId = $request->input('items.'.explode('.', $attr)[1].'.producto_id');
@@ -307,8 +317,9 @@ class ComprobanteCompraController extends Controller
             'items.*.bonificacion' => ['nullable', 'numeric', 'gte:0', 'max:9999999'],
             'items.*.precio_unitario' => ['required', 'numeric', 'gte:0', 'max:99999999'],
             'items.*.descuento' => ['nullable', 'numeric', 'gte:0'],
-            'items.*.numero_lote' => ['required', 'string', 'max:50'],
-            'items.*.fecha_vencimiento' => ['required', 'date', 'after:fecha_emision'],
+            // El lote de lo facturado desde una recepción ya está registrado
+            'items.*.numero_lote' => ['required_without:items.*.recepcion_detalle_id', 'nullable', 'string', 'max:50'],
+            'items.*.fecha_vencimiento' => ['required_without:items.*.recepcion_detalle_id', 'nullable', 'date', 'after:fecha_emision'],
         ], [
             'items.required' => 'Agregue al menos un producto al comprobante.',
             'serie.regex' => 'La serie solo admite letras y números.',

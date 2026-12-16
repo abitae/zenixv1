@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
+import PestanasTablas from '@/components/almacen/PestanasTablas.vue';
 import { Plus, Star, Tags } from '@lucide/vue';
 import { computed } from 'vue';
 import ListaPrecioController from '@/actions/App/Http/Controllers/Maestros/ListaPrecioController';
@@ -44,7 +46,8 @@ const props = defineProps<{
 defineOptions({
     layout: {
         breadcrumbs: [
-            { title: 'Productos' },
+            { title: 'Almacén' },
+            { title: 'Tablas de productos' },
             {
                 title: 'Listas de precio',
                 href: ListaPrecioController.index().url,
@@ -115,8 +118,12 @@ const columnas: Columna[] = [
         :icono="Tags"
     >
         <template #acciones>
-            <Button size="sm" @click="m.nuevo()"><Plus /> Nueva lista</Button>
+            <Button v-if="puedeActual('crear')" size="sm" @click="m.nuevo()"
+                ><Plus /> Nueva lista</Button
+            >
         </template>
+
+        <PestanasTablas />
 
         <BarraFiltros
             v-model:q="filtros.q"

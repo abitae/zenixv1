@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
+import PestanasTablas from '@/components/almacen/PestanasTablas.vue';
 import { Pill, Plus } from '@lucide/vue';
 import FormaFarmaceuticaController from '@/actions/App/Http/Controllers/Maestros/FormaFarmaceuticaController';
 import {
@@ -28,7 +30,8 @@ const props = defineProps<{
 defineOptions({
     layout: {
         breadcrumbs: [
-            { title: 'Productos' },
+            { title: 'Almacén' },
+            { title: 'Tablas de productos' },
             {
                 title: 'Formas farmacéuticas',
                 href: FormaFarmaceuticaController.index().url,
@@ -67,8 +70,12 @@ const columnas: Columna[] = [
         :icono="Pill"
     >
         <template #acciones>
-            <Button size="sm" @click="m.nuevo()"><Plus /> Nueva forma</Button>
+            <Button v-if="puedeActual('crear')" size="sm" @click="m.nuevo()"
+                ><Plus /> Nueva forma</Button
+            >
         </template>
+
+        <PestanasTablas />
 
         <BarraFiltros
             v-model:q="filtros.q"

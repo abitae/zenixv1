@@ -54,7 +54,23 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'activo' => 'boolean',
+            'permisos' => 'array',
         ];
+    }
+
+    public function esAdministrador(): bool
+    {
+        return $this->rol === 'administrador';
+    }
+
+    public function puede(string $permiso): bool
+    {
+        return $this->esAdministrador() || in_array($permiso, $this->permisos ?? [], true);
+    }
+
+    public function versionAcceso(): string
+    {
+        return hash('sha256', json_encode([$this->id, $this->rol, $this->permisos], JSON_THROW_ON_ERROR));
     }
 
     /** Almacenes (sucursales) a los que tiene acceso. */
@@ -76,6 +92,6 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     public function puedeAccederAlmacen(int $almacenId): bool
     {
-        return $this->almacenes()->whereKey($almacenId)->exists();
+        return $this->esAdministrador() || $this->almacenes()->whereKey($almacenId)->exists();
     }
 }

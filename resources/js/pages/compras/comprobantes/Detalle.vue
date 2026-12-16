@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puedeActual, puede } from '@/lib/permisos';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Ban, Printer, Receipt } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -163,7 +164,11 @@ const anular = () =>
             </div>
             <div class="flex items-center gap-2">
                 <Button
-                    v-if="c.estado !== 'ANULADA' && Number(c.saldo) > 0"
+                    v-if="
+                        puede('compras.cuentas_pagar.ver') &&
+                        c.estado !== 'ANULADA' &&
+                        Number(c.saldo) > 0
+                    "
                     variant="outline"
                     size="sm"
                     as-child
@@ -173,7 +178,7 @@ const anular = () =>
                     >
                 </Button>
                 <Button
-                    v-if="c.estado !== 'ANULADA'"
+                    v-if="puedeActual('anular') && c.estado !== 'ANULADA'"
                     variant="outline"
                     size="sm"
                     class="text-destructive hover:text-destructive"
@@ -409,6 +414,7 @@ const anular = () =>
                         </td>
                         <td class="w-10 px-2 py-1 text-right">
                             <button
+                                v-if="puede('compras.cuentas_pagar.exportar')"
                                 type="button"
                                 class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                                 title="Ver constancia"

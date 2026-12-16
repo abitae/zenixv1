@@ -16,6 +16,7 @@ use App\Models\Productos\ProductoPresentacion;
 use App\Models\Terceros\Proveedor;
 use App\Services\Compras\CotizacionService;
 use App\Services\Compras\TrazabilidadCompras;
+use App\Services\Inventario\PendientesAlmacen;
 use App\Services\Pdf\GeneradorPdf;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -143,7 +144,8 @@ class RequerimientoController extends Controller
 
         // Enlace del portal para cada proveedor invitado (se crea al enviar; aquí se completa para invitaciones antiguas)
         $abierto = in_array($requerimiento->estado, [CotizacionService::ENVIADA, CotizacionService::EN_EVALUACION], true);
-        if ($abierto) {
+        $gestionaPortal = request()->user()->puede('compras.requerimientos.enviar');
+        if ($abierto && $gestionaPortal) {
             $requerimiento->invitaciones->whereNull('token_respuesta')->each(fn ($i) => $i->asegurarToken()->save());
         }
 
@@ -152,7 +154,7 @@ class RequerimientoController extends Controller
                 ...$requerimiento->toArray(),
                 'invitaciones' => $requerimiento->invitaciones->map(fn ($i) => [
                     ...Arr::except($i->toArray(), ['token_respuesta']),
-                    'enlace' => $i->token_respuesta && $requerimiento->estado !== CotizacionService::BORRADOR
+                    'enlace' => $gestionaPortal && $i->token_respuesta && $requerimiento->estado !== CotizacionService::BORRADOR
                         ? route('portal.cotizacion.show', $i->token_respuesta)
                         : null,
                 ]),
@@ -270,7 +272,7 @@ class RequerimientoController extends Controller
 
     /**
      * Búsqueda de productos para agregarlos al requerimiento (JSON).
-     * Con bajo_stock=1 devuelve los productos cuyo stock en la sucursal está por debajo del mínimo.
+     * Con bajo_stock=1 devuelve los productos por debajo del mínimo en la sucursal (o en algún almacén, sin sucursal).
      */
     public function productos(Request $request): JsonResponse
     {
@@ -281,9 +283,9 @@ class RequerimientoController extends Controller
             ->withSum(['stock as stock_almacen' => fn ($q) => $q->when($almacenId, fn ($s) => $s->where('almacen_id', $almacenId))], 'cantidad');
 
         if ($request->boolean('bajo_stock')) {
+            // El mínimo es por almacén: sin sucursal elegida, basta con que algún almacén activo esté por debajo
             $query->where('stock_minimo', '>', 0)
-                ->whereRaw('coalesce((select sum(cantidad) from stock_lotes where stock_lotes.producto_id = productos.id'
-                    .($almacenId ? ' and stock_lotes.almacen_id = '.(int) $almacenId : '').'), 0) < productos.stock_minimo')
+                ->whereRaw(PendientesAlmacen::fueraDeNivel('stock_minimo', '>', $almacenId).' > 0')
                 ->orderBy('nombre')
                 ->limit(100);
         } else {

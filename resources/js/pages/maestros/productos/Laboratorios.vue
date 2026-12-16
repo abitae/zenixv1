@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
+import PestanasTablas from '@/components/almacen/PestanasTablas.vue';
 import { FlaskConical, Plus } from '@lucide/vue';
 import LaboratorioController from '@/actions/App/Http/Controllers/Maestros/LaboratorioController';
 import {
@@ -36,7 +38,8 @@ const props = defineProps<{
 defineOptions({
     layout: {
         breadcrumbs: [
-            { title: 'Productos' },
+            { title: 'Almacén' },
+            { title: 'Tablas de productos' },
             { title: 'Laboratorios', href: LaboratorioController.index().url },
         ],
     },
@@ -77,10 +80,12 @@ const columnas: Columna[] = [
         :icono="FlaskConical"
     >
         <template #acciones>
-            <Button size="sm" @click="m.nuevo()"
+            <Button v-if="puedeActual('crear')" size="sm" @click="m.nuevo()"
                 ><Plus /> Nuevo laboratorio</Button
             >
         </template>
+
+        <PestanasTablas />
 
         <BarraFiltros
             v-model:q="filtros.q"

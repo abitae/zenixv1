@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
+import { useTecladoDocumento } from '@/composables/useTecladoDocumento';
+import { useCambiosSinGuardar } from '@/composables/useCambiosSinGuardar';
+import { ConfirmarAccion } from '@/components/maestros';
 import { Head, useForm } from '@inertiajs/vue3';
 import { Building2, Save } from '@lucide/vue';
 import EmpresaController from '@/actions/App/Http/Controllers/Maestros/EmpresaController';
@@ -20,7 +24,7 @@ type Empresa = Partial<{
 
 const props = defineProps<{
     empresa: Empresa;
-    monedas: { id: number; codigo: string; nombre: string }[];
+    monedas: { id: number; codigo: string; nombre: string; es_base: boolean }[];
 }>();
 
 defineOptions({
@@ -52,7 +56,7 @@ const form = useForm<DatosEmpresa>({
     autorizacion_digemid: e.autorizacion_digemid ?? '',
     director_tecnico: e.director_tecnico ?? '',
     colegiatura_director: e.colegiatura_director ?? '',
-    moneda_id: e.moneda_id ?? null,
+    moneda_id: props.monedas.find((m) => m.es_base)?.id ?? null,
     igv_porcentaje: e.igv_porcentaje ?? 18,
     metodo_costeo: e.metodo_costeo ?? 'PROMEDIO_PONDERADO',
     dias_alerta_vencimiento: e.dias_alerta_vencimiento ?? 90,
@@ -71,22 +75,36 @@ const form = useForm<DatosEmpresa>({
     quitar: [],
 });
 
+const tecla = useTecladoDocumento(() => form.errors);
+const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
 const guardar = () => {
-    form.submit(EmpresaController.update(), {
-        forceFormData: true,
-        preserveScroll: true,
-        onSuccess: () => {
-            form.logo = form.logo_ticket = form.isotipo = null;
-            form.quitar = [];
-            form.defaults();
+    if (!puedeActual('editar') || form.processing) return;
+    if (
+        !window.confirm(
+            '¿Guardar los cambios de empresa y sus parámetros de operación?',
+        )
+    )
+        return;
+    form.transform((d) => ({ ...d, reemplazar_cuentas: true })).submit(
+        EmpresaController.update(),
+        {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                form.logo = form.logo_ticket = form.isotipo = null;
+                form.quitar = [];
+                form.defaults();
+            },
         },
-    });
+    );
 };
 </script>
 
 <template>
     <Head title="Empresa" />
     <form
+        ref="documento"
+        @keydown.capture="tecla"
         class="compacto flex flex-1 flex-col gap-3 p-3 md:p-4"
         novalidate
         @submit.prevent="guardar"
@@ -116,7 +134,12 @@ const guardar = () => {
                     class="text-xs text-amber-600 dark:text-amber-400"
                     >Cambios sin guardar</span
                 >
-                <Button type="submit" size="sm" :disabled="form.processing">
+                <Button
+                    v-if="puedeActual('editar')"
+                    type="submit"
+                    size="sm"
+                    :disabled="form.processing"
+                >
                     <Spinner v-if="form.processing" />
                     <Save v-else />
                     Guardar cambios
@@ -124,7 +147,19 @@ const guardar = () => {
             </div>
         </div>
 
-        <div class="grid items-start gap-3 xl:grid-cols-[1fr_320px]">
+        <div
+            v-if="Object.keys(form.errors).length"
+            role="alert"
+            data-resumen-error
+            tabindex="-1"
+            class="text-sm text-destructive"
+        >
+            {{ Object.values(form.errors).join(' ') }}
+        </div>
+        <fieldset
+            :disabled="!puedeActual('editar')"
+            class="grid min-w-0 items-start gap-3 xl:grid-cols-[1fr_320px]"
+        >
             <div class="grid content-start gap-3">
                 <EmpresaFiscal :form="form" />
                 <EmpresaParametros :form="form" :monedas="monedas" />
@@ -139,6 +174,14 @@ const guardar = () => {
                     }"
                 />
             </aside>
-        </div>
+        </fieldset>
     </form>
+    <ConfirmarAccion
+        v-model:abierto="salida.abierto.value"
+        titulo="¿Salir sin guardar?"
+        texto-confirmar="Descartar"
+        destructivo
+        @confirmar="salida.salir"
+        >Se perderán los cambios de empresa.</ConfirmarAccion
+    >
 </template>

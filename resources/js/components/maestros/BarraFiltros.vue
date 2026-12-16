@@ -6,16 +6,18 @@ import CampoSelect from './CampoSelect.vue';
 withDefaults(
     defineProps<{
         placeholder?: string;
+        /** Muestra el cuadro de búsqueda libre. */
+        conBusqueda?: boolean;
         conEstado?: boolean;
         /** Muestra el botón "Limpiar filtros" (hay filtros distintos de los por defecto). */
         limpiable?: boolean;
     }>(),
-    { placeholder: 'Buscar…', conEstado: true },
+    { placeholder: 'Buscar…', conBusqueda: true, conEstado: true },
 );
 
 const emit = defineEmits<{ limpiar: [] }>();
 
-const q = defineModel<string>('q', { required: true });
+const q = defineModel<string>('q', { default: '' });
 const estado = defineModel<string>('estado', { default: '' });
 
 const estados = [
@@ -29,7 +31,7 @@ const estados = [
     <div
         class="compacto flex flex-wrap items-center gap-2 border-b bg-muted/20 px-3 py-2"
     >
-        <div class="relative w-full sm:w-72">
+        <div v-if="conBusqueda" class="relative w-full sm:w-72">
             <Search
                 class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
             />
@@ -61,7 +63,7 @@ const estados = [
             class="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
             @click="emit('limpiar')"
         >
-            <FilterX class="size-3.5" /> Limpiar filtros
+            <FilterX class="size-3.5" /> Limpiar filtros activos
         </button>
         <div class="ml-auto flex items-center gap-2">
             <slot name="derecha" />

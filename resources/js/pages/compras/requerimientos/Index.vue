@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
 import { Link, router } from '@inertiajs/vue3';
 import { ClipboardList, Eye, Plus, Printer } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -125,7 +126,7 @@ const columnas: Columna[] = [
     >
         <template #acciones>
             <BotonExportar />
-            <Button size="sm" as-child>
+            <Button v-if="puedeActual('crear')" size="sm" as-child>
                 <Link :href="RequerimientoController.create()">
                     <Plus /> Nuevo requerimiento
                 </Link>
@@ -238,6 +239,7 @@ const columnas: Columna[] = [
                     <Tooltip>
                         <TooltipTrigger as-child>
                             <button
+                                v-if="puedeActual('exportar')"
                                 type="button"
                                 class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                                 :aria-label="`Imprimir ${fila.numero}`"
@@ -256,7 +258,7 @@ const columnas: Columna[] = [
                     :ampliable="!!(filtros.desde || filtros.hasta)"
                     @ampliar="((filtros.desde = ''), (filtros.hasta = ''))"
                 >
-                    <Button size="sm" as-child>
+                    <Button v-if="puedeActual('crear')" size="sm" as-child>
                         <Link :href="RequerimientoController.create()">
                             <Plus /> Nuevo requerimiento
                         </Link>

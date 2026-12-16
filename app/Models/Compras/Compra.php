@@ -22,7 +22,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
  */
 #[Table('compras')]
 #[Fillable([
-    'proveedor_id', 'almacen_id', 'orden_compra_id', 'tipo_comprobante', 'serie', 'numero', 'compra_referencia_id',
+    'proveedor_id', 'almacen_id', 'orden_compra_id', 'ingresa_stock', 'tipo_comprobante', 'serie', 'numero', 'compra_referencia_id',
     'fecha_emision', 'fecha_vencimiento_pago', 'moneda_id', 'tipo_cambio', 'subtotal', 'igv', 'total', 'saldo',
     'estado', 'estado_pago', 'user_id', 'observacion',
 ])]
@@ -32,6 +32,7 @@ class Compra extends Model
     {
         return [
             'fecha_emision' => 'date',
+            'ingresa_stock' => 'boolean',
             'fecha_vencimiento_pago' => 'date',
             'tipo_cambio' => 'decimal:4',
             'subtotal' => 'decimal:2',

@@ -36,6 +36,11 @@ class UserFactory extends Factory
         ];
     }
 
+    public function administrador(): static
+    {
+        return $this->state(['rol' => 'administrador', 'activo' => true]);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */

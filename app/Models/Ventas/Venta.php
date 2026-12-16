@@ -36,6 +36,9 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 ])]
 class Venta extends Model
 {
+    /** Serie y número formateados (F001-000123) en toda serialización. */
+    protected $appends = ['numero_completo'];
+
     protected function casts(): array
     {
         return [
@@ -149,6 +152,26 @@ class Venta extends Model
     protected function comprobantes(Builder $query): void
     {
         $query->whereIn('tipo_comprobante', ['FACTURA', 'BOLETA', 'NOTA_VENTA']);
+    }
+
+    /** Búsqueda por número (F001-000123, F001-123 o solo 123) o por cliente (razón social o documento). */
+    #[Scope]
+    protected function buscar(Builder $query, string $texto): void
+    {
+        $texto = trim($texto);
+        if ($texto === '') {
+            return;
+        }
+        $query->where(function (Builder $w) use ($texto) {
+            if (preg_match('/^([A-Za-z0-9]{1,4})-0*(\d+)$/', $texto, $m)) {
+                $w->where(fn (Builder $n) => $n->where('serie', strtoupper($m[1]))->where('numero', (int) $m[2]));
+            } elseif (ctype_digit($texto)) {
+                $w->where('numero', (int) $texto);
+            } else {
+                $w->where('serie', strtoupper($texto));
+            }
+            $w->orWhereHas('cliente', fn (Builder $c) => $c->where('razon_social', 'like', "%{$texto}%")->orWhere('numero_documento', 'like', "%{$texto}%"));
+        });
     }
 
     #[Scope]

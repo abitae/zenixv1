@@ -49,6 +49,20 @@ export function fecha(valor: string | null | undefined): string {
     return `${d}/${m}/${a}`;
 }
 
+/** Fecha y hora ISO → "16/12/2026 15:30" (hora local). */
+export function fechaHora(valor: string | null | undefined): string {
+    if (!valor) {
+        return '—';
+    }
+    const f = new Date(valor);
+    if (Number.isNaN(f.getTime())) {
+        return fecha(valor);
+    }
+    const dos = (n: number) => String(n).padStart(2, '0');
+
+    return `${dos(f.getDate())}/${dos(f.getMonth() + 1)}/${f.getFullYear()} ${dos(f.getHours())}:${dos(f.getMinutes())}`;
+}
+
 /** Convierte "FARMACIA_HOSPITAL" en "Farmacia hospital". */
 export function etiqueta(valor: string | null | undefined): string {
     if (!valor) {

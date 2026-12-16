@@ -2,20 +2,36 @@
 import { Head, Link } from '@inertiajs/vue3';
 import {
     AlarmClock,
+    ArrowRightLeft,
+    SlidersHorizontal,
+    Archive,
+    Boxes,
     ArrowRight,
     CalendarClock,
     CircleCheckBig,
     ClipboardCheck,
+    FileOutput,
     FileWarning,
+    HandCoins,
     PackageOpen,
+    ShoppingCart,
+    Receipt,
     Truck,
     Wallet,
 } from '@lucide/vue';
 import type { Component } from 'vue';
 import { computed } from 'vue';
+import AjusteController from '@/actions/App/Http/Controllers/Almacen/AjusteController';
+import LoteController from '@/actions/App/Http/Controllers/Almacen/LoteController';
+import RecepcionController from '@/actions/App/Http/Controllers/Almacen/RecepcionController';
+import TransferenciaController from '@/actions/App/Http/Controllers/Almacen/TransferenciaController';
 import CuentaPagarController from '@/actions/App/Http/Controllers/Compras/CuentaPagarController';
 import OrdenCompraController from '@/actions/App/Http/Controllers/Compras/OrdenCompraController';
+import ProductoController from '@/actions/App/Http/Controllers/Maestros/ProductoController';
 import RequerimientoController from '@/actions/App/Http/Controllers/Compras/RequerimientoController';
+import CotizacionVentaController from '@/actions/App/Http/Controllers/Ventas/CotizacionVentaController';
+import CuentaCobrarController from '@/actions/App/Http/Controllers/Ventas/CuentaCobrarController';
+import PedidoVentaController from '@/actions/App/Http/Controllers/Ventas/PedidoVentaController';
 import { num } from '@/lib/formato';
 import { dashboard } from '@/routes';
 
@@ -30,9 +46,28 @@ const props = defineProps<{
         requerimientos_por_adjudicar: number;
         requerimientos_sin_orden: number;
         ordenes_por_recibir: number;
+        recepciones_por_facturar: number;
         ordenes_entrega_vencida: number;
         cuentas_vencidas: Montos;
         cuentas_por_vencer: Montos;
+        dias_por_vencer: number;
+    };
+    almacen: {
+        bajo_minimo: number;
+        lotes_vencidos: number;
+        lotes_por_vencer: number;
+        lotes_cuarentena: number;
+        transferencias_en_transito: number;
+        ajustes_por_aprobar: number;
+        dias_alerta: number;
+    };
+    ventas: {
+        cotizaciones_por_responder: number;
+        cotizaciones_por_convertir: number;
+        pedidos_por_aprobar: number;
+        pedidos_por_facturar: number;
+        cobros_vencidos: Montos;
+        cobros_por_vencer: Montos;
         dias_por_vencer: number;
     };
 }>();
@@ -68,8 +103,72 @@ const c = computed(() => props.compras);
 const req = RequerimientoController.index().url;
 const oc = OrdenCompraController.index().url;
 const cxp = CuentaPagarController.index().url;
+const ni = RecepcionController.index().url;
+const productos = ProductoController.index().url;
+const lotes = LoteController.index().url;
+const a = computed(() => props.almacen);
+const v = computed(() => props.ventas);
+const cxc = CuentaCobrarController.index().url;
+const pedidos = PedidoVentaController.index().url;
+const cotizaciones = CotizacionVentaController.index().url;
 
 const tarjetas = computed<Tarjeta[]>(() => [
+    {
+        titulo: 'Cobros vencidos',
+        descripcion: 'Comprobantes de venta con el plazo vencido',
+        cantidad: v.value.cobros_vencidos.documentos,
+        montos: v.value.cobros_vencidos.montos,
+        icono: HandCoins,
+        tono: 'rojo',
+        href: listado(cxc, { estado: 'vencidas' }),
+        accion: 'Cobrar',
+    },
+    {
+        titulo: `Cobros por vencer en ${v.value.dias_por_vencer} días`,
+        descripcion: 'Haz seguimiento a estos clientes',
+        cantidad: v.value.cobros_por_vencer.documentos,
+        montos: v.value.cobros_por_vencer.montos,
+        icono: Wallet,
+        tono: 'ambar',
+        href: listado(cxc, { estado: 'por_vencer' }),
+        accion: 'Ver cuentas',
+    },
+    {
+        titulo: 'Pedidos por facturar',
+        descripcion: 'Aprobados con stock reservado y saldo por facturar',
+        cantidad: v.value.pedidos_por_facturar,
+        icono: Receipt,
+        tono: 'azul',
+        href: listado(pedidos, { estado: 'APROBADO' }),
+        accion: 'Emitir comprobantes',
+    },
+    {
+        titulo: 'Pedidos por aprobar',
+        descripcion: 'En borrador: aún no reservan stock',
+        cantidad: v.value.pedidos_por_aprobar,
+        icono: ShoppingCart,
+        tono: 'ambar',
+        href: listado(pedidos, { estado: 'BORRADOR' }),
+        accion: 'Revisar pedidos',
+    },
+    {
+        titulo: 'Cotizaciones aceptadas',
+        descripcion: 'El cliente aceptó: falta generar el pedido',
+        cantidad: v.value.cotizaciones_por_convertir,
+        icono: FileOutput,
+        tono: 'azul',
+        href: listado(cotizaciones, { estado: 'ACEPTADA' }),
+        accion: 'Convertir en pedido',
+    },
+    {
+        titulo: 'Cotizaciones por responder',
+        descripcion: 'Enviadas y vigentes, sin respuesta del cliente',
+        cantidad: v.value.cotizaciones_por_responder,
+        icono: CalendarClock,
+        tono: 'ambar',
+        href: listado(cotizaciones, { estado: 'ENVIADA' }),
+        accion: 'Hacer seguimiento',
+    },
     {
         titulo: 'Facturas vencidas',
         descripcion: 'Comprobantes con el plazo de pago vencido',
@@ -106,7 +205,16 @@ const tarjetas = computed<Tarjeta[]>(() => [
         icono: Truck,
         tono: 'azul',
         href: listado(oc, { estado: 'POR_RECIBIR' }),
-        accion: 'Registrar recepción',
+        accion: 'Recibir en almacén',
+    },
+    {
+        titulo: 'Recepciones por facturar',
+        descripcion: 'Mercadería recibida sin comprobante de compra',
+        cantidad: c.value.recepciones_por_facturar,
+        icono: Receipt,
+        tono: 'ambar',
+        href: listado(ni, { estado: 'POR_FACTURAR' }),
+        accion: 'Registrar comprobantes',
     },
     {
         titulo: 'Listos para adjudicar',
@@ -136,6 +244,62 @@ const tarjetas = computed<Tarjeta[]>(() => [
         href: listado(req, { estado: 'ENVIADA' }),
         accion: 'Hacer seguimiento',
     },
+    {
+        titulo: 'Lotes vencidos con stock',
+        descripcion: 'Retíralos de la venta y regulariza con un ajuste',
+        cantidad: a.value.lotes_vencidos,
+        icono: Archive,
+        tono: 'rojo',
+        href: listado(lotes, { estado: 'vencidos' }),
+        accion: 'Ver lotes vencidos',
+    },
+    {
+        titulo: 'Bajo el stock mínimo',
+        descripcion: 'Productos por reponer en algún almacén',
+        cantidad: a.value.bajo_minimo,
+        icono: Boxes,
+        tono: 'ambar',
+        href: listado(productos, { stock: 'bajo_minimo' }),
+        accion: 'Ver productos',
+    },
+    {
+        titulo: `Lotes por vencer en ${a.value.dias_alerta} días`,
+        descripcion: 'Prioriza su venta o gestiona el canje',
+        cantidad: a.value.lotes_por_vencer,
+        icono: CalendarClock,
+        tono: 'ambar',
+        href: listado(lotes, { estado: 'por_vencer' }),
+        accion: 'Ver lotes',
+    },
+    {
+        titulo: 'Lotes en cuarentena',
+        descripcion: 'Pendientes de liberar o bloquear',
+        cantidad: a.value.lotes_cuarentena,
+        icono: ClipboardCheck,
+        tono: 'azul',
+        href: listado(lotes, { estado: 'cuarentena' }),
+        accion: 'Revisar lotes',
+    },
+    {
+        titulo: 'Transferencias en tránsito',
+        descripcion: 'Mercadería despachada que el destino aún no recibe',
+        cantidad: a.value.transferencias_en_transito,
+        icono: ArrowRightLeft,
+        tono: 'ambar',
+        href: listado(TransferenciaController.index().url, {
+            estado: 'EN_TRANSITO',
+        }),
+        accion: 'Recibir',
+    },
+    {
+        titulo: 'Ajustes por aprobar',
+        descripcion: 'No mueven el stock hasta que otra persona los apruebe',
+        cantidad: a.value.ajustes_por_aprobar,
+        icono: SlidersHorizontal,
+        tono: 'azul',
+        href: listado(AjusteController.index().url, { estado: 'BORRADOR' }),
+        accion: 'Revisar ajustes',
+    },
 ]);
 
 const conPendientes = computed(() =>
@@ -149,7 +313,7 @@ const alDia = computed(() => tarjetas.value.filter((t) => t.cantidad === 0));
     <div class="flex flex-1 flex-col gap-4 p-3 md:p-4">
         <div>
             <h1 class="text-base font-semibold tracking-tight">
-                Pendientes de compras
+                Pendientes de ventas, compras y almacén
             </h1>
             <p class="text-xs text-muted-foreground">
                 Lo que requiere tu atención hoy. Cada tarjeta abre el listado ya
@@ -212,7 +376,8 @@ const alDia = computed(() => tarjetas.value.filter((t) => t.cantidad === 0));
         >
             <CircleCheckBig class="size-8 text-emerald-500" />
             <p class="text-sm">
-                No tienes pendientes de compras. ¡Todo al día!
+                No tienes pendientes de ventas, compras ni almacén. ¡Todo al
+                día!
             </p>
         </div>
 

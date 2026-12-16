@@ -28,6 +28,67 @@ class MovimientoInventario
         return $this->mover($almacenId, $lote, $tipo, $documento, $referencia, 0.0, $cantidad, $costoUnitario, $usuarioId, $observacion);
     }
 
+    /**
+     * Ajusta el valor del inventario sin mover cantidades (p. ej. la factura llegó con otro precio que la OC).
+     * La diferencia (en moneda base, positiva o negativa) se suma al valor del producto en el almacén y al costo del lote.
+     * Si ya no queda stock del producto, no hay valor que ajustar y se devuelve null.
+     */
+    public function ajusteCosto(int $almacenId, Lote $lote, Model $documento, string $referencia, float $diferencia, ?int $usuarioId, ?string $observacion = null): ?Kardex
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new RuntimeException('Los movimientos de inventario deben hacerse dentro de una transacción.');
+        }
+        $diferencia = round($diferencia, 2);
+        if (abs($diferencia) < 0.01) {
+            return null;
+        }
+
+        $stockProducto = StockLote::query()
+            ->where('almacen_id', $almacenId)
+            ->where('producto_id', $lote->producto_id)
+            ->lockForUpdate()
+            ->get();
+        $saldo = (float) $stockProducto->sum('cantidad');
+        if ($saldo <= 0) {
+            return null;
+        }
+
+        $ultimo = Kardex::query()
+            ->where('almacen_id', $almacenId)
+            ->where('producto_id', $lote->producto_id)
+            ->orderByDesc('fecha')
+            ->orderByDesc('id')
+            ->first();
+        $valor = max(0, (float) ($ultimo?->saldo_valorizado ?? 0) + $diferencia);
+
+        $stock = $stockProducto->firstWhere('lote_id', $lote->id);
+        if ($stock && (float) $stock->cantidad > 0) {
+            $stock->costo_unitario = max(0, round((float) $stock->costo_unitario + $diferencia / (float) $stock->cantidad, 6));
+            $stock->save();
+        }
+
+        return Kardex::create([
+            'fecha' => now(),
+            'almacen_id' => $almacenId,
+            'producto_id' => $lote->producto_id,
+            'lote_id' => $lote->id,
+            'tipo_movimiento' => 'AJUSTE_COSTO',
+            'documento_type' => $documento->getMorphClass(),
+            'documento_id' => $documento->getKey(),
+            'documento_ref' => $referencia,
+            'cantidad_entrada' => 0,
+            'cantidad_salida' => 0,
+            'saldo_cantidad' => round($saldo, 3),
+            'saldo_lote' => round((float) ($stock?->cantidad ?? 0), 3),
+            'costo_unitario' => 0,
+            'costo_total' => $diferencia,
+            'costo_promedio' => round($valor / $saldo, 6),
+            'saldo_valorizado' => round($valor, 2),
+            'user_id' => $usuarioId,
+            'observacion' => $observacion,
+        ]);
+    }
+
     private function mover(int $almacenId, Lote $lote, string $tipo, Model $documento, string $referencia, float $entrada, float $salida, ?float $costo, ?int $usuarioId, ?string $observacion): Kardex
     {
         if (DB::transactionLevel() === 0) {

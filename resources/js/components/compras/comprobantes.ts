@@ -50,10 +50,14 @@ export type PagoAplicado = {
 
 export type LineaComprobante = {
     orden_compra_detalle_id: number | null;
+    /** Línea de la nota de ingreso que se factura (comprobante con orden de compra). */
+    recepcion_detalle_id?: number | null;
+    /** Número de la nota de ingreso, para mostrarlo. */
+    recepcion?: string;
     producto_id: number;
     producto_presentacion_id: number | null;
     cantidad: number | string;
-    /** Cantidad pendiente en la orden de compra (solo líneas de una OC). */
+    /** Cantidad recibida pendiente de facturar (solo líneas de una recepción). */
     pendiente?: number;
     bonificacion: number | string;
     precio_unitario: number | string;

@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import FichaTercero from '@/components/maestros/terceros/FichaTercero.vue';
+import ImportesMoneda from '@/components/maestros/terceros/ImportesMoneda.vue';
+import { BotonExportar } from '@/components/maestros';
+import { puedeActual } from '@/lib/permisos';
 import { BadgePercent, Plus } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import VendedorController from '@/actions/App/Http/Controllers/Maestros/VendedorController';
 import {
     AccionesFila,
@@ -40,6 +44,7 @@ type Vendedor = {
         almacen_defecto: { id: number; codigo: string; nombre: string } | null;
     } | null;
     clientes_count: number;
+    ventas: { importe: string | number; moneda: { codigo: string } }[];
     ventas_mes: string | null;
 };
 
@@ -58,7 +63,9 @@ defineOptions({
     },
 });
 
-const { filtros, ordenar, irA } = useListado(props.filtros);
+const { filtros, ordenar, irA, hayFiltros, restablecer } = useListado(
+    props.filtros,
+);
 
 type Form = Pick<
     Vendedor,
@@ -73,6 +80,7 @@ type Form = Pick<
     | 'activo'
 >;
 const m = useMantenimiento<Vendedor, Form>({
+    ficha: (id) => VendedorController.ficha.url(id),
     store: VendedorController.store,
     update: VendedorController.update,
     destroy: VendedorController.destroy,
@@ -100,6 +108,12 @@ const m = useMantenimiento<Vendedor, Form>({
     }),
 });
 const { form } = m;
+const abierta = ref(false);
+const ficha = ref('');
+function consultar(fila: { id: number }) {
+    ficha.value = VendedorController.ficha.url(fila.id);
+    abierta.value = true;
+}
 
 const BASES = [
     { value: 'VENTA_NETA', label: 'Venta neta (sin IGV)' },
@@ -141,7 +155,7 @@ const columnas: Columna[] = [
     },
     {
         key: 'ventas_mes',
-        label: 'Ventas del mes / meta',
+        label: 'Ventas del mes / meta PEN',
         sortable: true,
         class: 'w-56',
     },
@@ -155,13 +169,23 @@ const columnas: Columna[] = [
         descripcion="Fuerza de ventas, esquema de comisiones y metas mensuales"
         :icono="BadgePercent"
     >
-        <template #acciones>
-            <Button size="sm" @click="m.nuevo()"
+        <template #acciones
+            ><BotonExportar />
+            <Button v-if="puedeActual('crear')" size="sm" @click="m.nuevo()"
                 ><Plus /> Nuevo vendedor</Button
             >
         </template>
 
+        <p
+            role="status"
+            v-if="m.cargando.value || m.fallo.value"
+            class="text-sm"
+        >
+            {{ m.fallo.value || 'Cargando ficha…' }}
+        </p>
         <BarraFiltros
+            :limpiable="hayFiltros || !!filtros.estado"
+            @limpiar="restablecer"
             v-model:q="filtros.q"
             v-model:estado="filtros.estado"
             placeholder="Código, nombre o documento…"
@@ -179,7 +203,7 @@ const columnas: Columna[] = [
             :sort="filtros.sort"
             :dir="filtros.dir"
             @ordenar="ordenar"
-            @fila="m.editar"
+            @fila="consultar"
         >
             <template #cell-codigo="{ fila }"
                 ><span class="font-mono text-xs">{{
@@ -209,7 +233,12 @@ const columnas: Columna[] = [
             <template #cell-clientes_count="{ fila }">{{
                 cant(fila.clientes_count)
             }}</template>
-            <template #cell-ventas_mes="{ fila }">
+            <template #cell-ventas_mes="{ fila }"
+                ><ImportesMoneda
+                    :importes="fila.ventas"
+                    solo-otras
+                    :parcial="!!Number(fila.meta_mensual)"
+                />
                 <div class="flex items-baseline justify-between gap-2 text-xs">
                     <span class="font-medium tabular-nums">{{
                         soles(fila.ventas_mes ?? 0)
@@ -244,7 +273,15 @@ const columnas: Columna[] = [
                 <AccionesFila
                     @editar="m.editar(fila)"
                     @eliminar="m.confirmarEliminar(fila)"
-                />
+                >
+                    <button
+                        type="button"
+                        class="rounded px-2 py-1 text-xs font-medium hover:bg-muted"
+                        @click="consultar(fila)"
+                    >
+                        Ficha
+                    </button></AccionesFila
+                >
             </template>
         </TablaDatos>
 
@@ -254,7 +291,8 @@ const columnas: Columna[] = [
             @ir="irA"
         />
 
-        <template #dialogos>
+        <template #dialogos
+            ><FichaTercero v-model="abierta" :url="ficha" />
             <DialogoFormulario
                 v-model:abierto="m.abierto.value"
                 :titulo="
@@ -263,6 +301,8 @@ const columnas: Columna[] = [
                         : 'Nuevo vendedor'
                 "
                 :procesando="form.processing"
+                :cambios="form.isDirty"
+                :errores="form.errors"
                 ancho="lg"
                 @guardar="m.guardar"
             >

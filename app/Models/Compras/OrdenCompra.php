@@ -6,6 +6,7 @@ use App\Models\Configuracion\Moneda;
 use App\Models\Configuracion\Serie;
 use App\Models\Cotizaciones\SolicitudCotizacion;
 use App\Models\Inventario\Almacen;
+use App\Models\Inventario\Recepcion;
 use App\Models\Terceros\Proveedor;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -76,9 +77,15 @@ class OrdenCompra extends Model
         return $this->hasMany(OrdenCompraDetalle::class);
     }
 
-    /** Comprobantes con los que se recibió la orden. */
+    /** Comprobantes con los que se facturó la orden. */
     public function compras(): HasMany
     {
         return $this->hasMany(Compra::class);
+    }
+
+    /** Notas de ingreso con las que el almacén recibió la orden. */
+    public function recepciones(): HasMany
+    {
+        return $this->hasMany(Recepcion::class);
     }
 }

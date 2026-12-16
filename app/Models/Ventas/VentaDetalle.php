@@ -15,10 +15,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * Línea de venta por lote (asignado FEFO). cantidad en la presentación; cantidad_unidades = cantidad × factor.
  * costo_unitario queda congelado al momento de la venta (por unidad mínima).
+ * En notas de crédito de descuento, cantidad y cantidad_unidades son 0 y el importe va en precio_unitario.
  */
 #[Table('venta_detalles')]
 #[Fillable([
-    'venta_id', 'producto_id', 'producto_presentacion_id', 'lote_id', 'cantidad', 'factor', 'cantidad_unidades',
+    'venta_id', 'pedido_detalle_id', 'venta_detalle_referencia_id', 'producto_id', 'producto_presentacion_id', 'lote_id', 'cantidad', 'factor', 'cantidad_unidades',
     'precio_unitario', 'descuento', 'tipo_afectacion_igv', 'costo_unitario', 'subtotal', 'igv', 'total',
 ])]
 class VentaDetalle extends Model
@@ -56,6 +57,23 @@ class VentaDetalle extends Model
     public function lote(): BelongsTo
     {
         return $this->belongsTo(Lote::class);
+    }
+
+    public function pedidoDetalle(): BelongsTo
+    {
+        return $this->belongsTo(PedidoVentaDetalle::class, 'pedido_detalle_id');
+    }
+
+    /** Línea del comprobante original que modifica esta línea de nota de crédito. */
+    public function referencia(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'venta_detalle_referencia_id');
+    }
+
+    /** Líneas de notas de crédito emitidas sobre esta línea. */
+    public function notas(): HasMany
+    {
+        return $this->hasMany(self::class, 'venta_detalle_referencia_id');
     }
 
     public function comisiones(): HasMany

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puede } from '@/lib/permisos';
 import { Pencil, Trash2 } from '@lucide/vue';
 import { fecha, num } from '@/lib/formato';
 import { condicionPago } from './requerimientos';
@@ -44,7 +45,11 @@ const total = props.requerimiento.detalles.length;
                     v-for="c in requerimiento.cotizaciones"
                     :key="c.id"
                     class="border-t hover:bg-muted/30"
-                    @dblclick="puedeCotizar && emit('editar', c)"
+                    @dblclick="
+                        puedeCotizar &&
+                        puede('compras.cotizaciones.editar') &&
+                        emit('editar', c)
+                    "
                 >
                     <td class="px-3 py-2">
                         <div class="font-medium">
@@ -93,6 +98,7 @@ const total = props.requerimiento.detalles.length;
                     <td class="px-2 py-2 text-right whitespace-nowrap">
                         <template v-if="puedeCotizar">
                             <button
+                                v-if="puede('compras.cotizaciones.editar')"
                                 type="button"
                                 class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                                 title="Editar cotización"
@@ -102,6 +108,7 @@ const total = props.requerimiento.detalles.length;
                                 <Pencil class="size-3.5" />
                             </button>
                             <button
+                                v-if="puede('compras.cotizaciones.eliminar')"
                                 type="button"
                                 class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                                 title="Eliminar cotización"

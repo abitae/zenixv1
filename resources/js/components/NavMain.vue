@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { ChevronRight } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
     Collapsible,
     CollapsibleContent,
@@ -18,38 +18,67 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
+import { toUrl } from '@/lib/utils';
 import type { NavItem } from '@/types';
 
 const props = defineProps<{
     items: NavItem[];
-    /** Con etiqueta, el grupo se puede plegar durante la sesión. Arranca siempre abierto. */
+    /** Con etiqueta, el grupo arranca plegado y solo se despliega si la página actual es de uno de sus menús. */
     label?: string;
 }>();
 
-const { isCurrentUrl } = useCurrentUrl();
+const { currentUrl } = useCurrentUrl();
 const { state } = useSidebar();
 
-const plegado = ref(false);
+const ruta = (href: NavItem['href']) =>
+    new URL(toUrl(href), 'http://localhost').pathname.replace(/\/$/, '') || '/';
 
-const contieneActual = computed(() =>
-    props.items.some((item) => isCurrentUrl(item.href)),
+/** El menú corresponde a la página actual o a una de sus subpáginas (detalle, edición…). */
+const coincide = (href: NavItem['href']) => {
+    const r = ruta(href);
+
+    return currentUrl.value === r || currentUrl.value.startsWith(`${r}/`);
+};
+
+/** Ruta más específica del menú que coincide con la página actual (la propia o una de `activoEn`), o null. */
+const coincidencia = (item: NavItem): string | null =>
+    [item.href, ...(item.activoEn ?? [])]
+        .filter(coincide)
+        .map(ruta)
+        .sort((a, b) => b.length - a.length)[0] ?? null;
+
+/** Menú activo: el de ruta más específica que coincide (Productos /almacen/productos no compite con otras rutas). */
+const activo = computed(
+    () =>
+        props.items
+            .map((item) => ({ item, r: coincidencia(item) }))
+            .filter((x) => x.r !== null)
+            .sort((a, b) => b.r!.length - a.r!.length)[0]?.item ?? null,
 );
+const contieneActual = computed(() => activo.value !== null);
+
+// Lo que el usuario despliega o pliega a mano vale hasta la siguiente navegación
+const manual = ref<boolean | null>(null);
+watch(currentUrl, () => (manual.value = null));
 
 // Con el menú reducido a iconos los grupos siempre se muestran (no hay etiqueta para desplegarlos)
 const abierto = computed({
-    get: () => !props.label || state.value === 'collapsed' || !plegado.value,
+    get: () =>
+        !props.label ||
+        state.value === 'collapsed' ||
+        (manual.value ?? contieneActual.value),
     set: (valor: boolean) => {
         if (!props.label || state.value === 'collapsed') {
             return;
         }
 
-        plegado.value = !valor;
+        manual.value = valor;
     },
 });
 </script>
 
 <template>
-    <Collapsible v-model:open="abierto" default-open as-child>
+    <Collapsible v-model:open="abierto" as-child>
         <SidebarGroup class="px-2 py-0 group-data-[collapsible=icon]:px-1">
             <SidebarSeparator
                 v-if="label"
@@ -80,7 +109,7 @@ const abierto = computed({
                         <SidebarMenuButton
                             as-child
                             size="sm"
-                            :is-active="isCurrentUrl(item.href)"
+                            :is-active="activo === item"
                             :tooltip="item.title"
                         >
                             <Link :href="item.href">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
 import { router, useForm } from '@inertiajs/vue3';
 import { Printer } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
@@ -129,7 +130,7 @@ const verConstancia = (p: PagoAplicado) => {
                 : ''
         "
         :procesando="form.processing"
-        :con-guardar="saldo > 0"
+        :con-guardar="puedeActual('pagar') && saldo > 0"
         :texto-guardar="
             cancela ? 'Pagar saldo total' : 'Registrar pago a cuenta'
         "
@@ -160,7 +161,10 @@ const verConstancia = (p: PagoAplicado) => {
                 </div>
             </div>
 
-            <div v-if="saldo > 0" class="grid grid-cols-12 gap-3">
+            <div
+                v-if="puedeActual('pagar') && saldo > 0"
+                class="grid grid-cols-12 gap-3"
+            >
                 <Campo
                     label="Monto"
                     requerido
@@ -281,6 +285,7 @@ const verConstancia = (p: PagoAplicado) => {
                                     class="w-28 px-2 py-1 text-right whitespace-nowrap"
                                 >
                                     <button
+                                        v-if="puedeActual('exportar')"
                                         type="button"
                                         class="inline-flex size-6 items-center justify-center rounded align-middle text-muted-foreground hover:bg-accent hover:text-foreground"
                                         title="Ver constancia"
@@ -290,7 +295,10 @@ const verConstancia = (p: PagoAplicado) => {
                                         <Printer class="size-3.5" />
                                     </button>
                                     <button
-                                        v-if="p.pago.estado !== 'ANULADO'"
+                                        v-if="
+                                            puedeActual('anular') &&
+                                            p.pago.estado !== 'ANULADO'
+                                        "
                                         type="button"
                                         class="rounded px-1.5 py-0.5 font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
                                         :disabled="procesandoAnulacion"
@@ -298,7 +306,11 @@ const verConstancia = (p: PagoAplicado) => {
                                     >
                                         Anular
                                     </button>
-                                    <span v-else class="px-1.5">Anulado</span>
+                                    <span
+                                        v-if="p.pago.estado === 'ANULADO'"
+                                        class="px-1.5"
+                                        >Anulado</span
+                                    >
                                 </td>
                             </tr>
                         </tbody>

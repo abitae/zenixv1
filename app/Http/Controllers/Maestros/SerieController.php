@@ -16,7 +16,9 @@ class SerieController extends CatalogoController
         'BOLETA' => 'Boleta',
         'NOTA_CREDITO' => 'Nota de crédito',
         'NOTA_VENTA' => 'Nota de venta',
+        'COTIZACION_VENTA' => 'Cotización de venta',
         'PEDIDO' => 'Pedido de venta',
+        'NOTA_INGRESO' => 'Nota de ingreso',
         'ORDEN_COMPRA' => 'Orden de compra',
         'SOLICITUD_COTIZACION' => 'Solicitud de cotización',
         'TRANSFERENCIA' => 'Transferencia',
@@ -62,11 +64,15 @@ class SerieController extends CatalogoController
 
     protected function reglas(Request $request, ?Model $registro): array
     {
+        if (is_string($request->serie)) {
+            $request->merge(['serie' => strtoupper(trim($request->serie))]);
+        }
+
         return [
-            'almacen_id' => ['nullable', 'integer', Rule::exists('almacenes', 'id')],
+            'almacen_id' => ['prohibited_if:tipo_documento,NOTA_INGRESO,ORDEN_COMPRA,SOLICITUD_COTIZACION,PAGO', 'nullable', 'integer', Rule::exists('almacenes', 'id')],
             'tipo_documento' => ['required', Rule::in(array_keys(self::TIPOS))],
             'serie' => ['required', 'string', 'max:10', Rule::unique('series')->where('tipo_documento', $request->input('tipo_documento'))->ignore($registro)],
-            'correlativo' => ['required', 'integer', 'min:0'],
+            'correlativo' => ['required', 'integer', 'min:0', 'max:4294967294'],
             'es_electronico' => ['boolean'],
             'activo' => ['boolean'],
         ];
@@ -80,6 +86,10 @@ class SerieController extends CatalogoController
     protected function guardar(Model $registro, array $datos, Request $request): Model
     {
         $datos['serie'] = strtoupper($datos['serie']);
+        if (! array_key_exists('almacen_id', $datos)) {
+            $datos['almacen_id'] = $registro->almacen_id;
+        }
+        $this->comprobarSerie($registro, $datos);
         $registro->fill($datos)->save();
 
         return $registro;

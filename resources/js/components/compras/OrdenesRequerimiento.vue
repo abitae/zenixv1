@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puede } from '@/lib/permisos';
 import { Link } from '@inertiajs/vue3';
 import { Printer } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -94,6 +95,7 @@ const imprimir = (o: OrdenCompraResumen) => {
                     </td>
                     <td class="px-2 py-2 text-right">
                         <button
+                            v-if="puede('compras.ordenes_compra.exportar')"
                             type="button"
                             class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                             :title="`Imprimir ${o.numero}`"

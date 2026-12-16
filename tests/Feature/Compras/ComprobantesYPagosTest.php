@@ -8,6 +8,7 @@ use App\Models\Configuracion\Moneda;
 use App\Models\Configuracion\Serie;
 use App\Models\Inventario\Almacen;
 use App\Models\Inventario\Kardex;
+use App\Models\Inventario\Recepcion;
 use App\Models\Inventario\StockLote;
 use App\Models\Productos\Producto;
 use App\Models\Productos\ProductoPresentacion;
@@ -40,7 +41,7 @@ class ComprobantesYPagosTest extends TestCase
         parent::setUp();
         $this->withoutVite();
 
-        $this->usuario = User::factory()->create();
+        $this->usuario = User::factory()->administrador()->create();
         $this->soles = Moneda::create(['codigo' => 'PEN', 'nombre' => 'Soles', 'simbolo' => 'S/', 'es_base' => true]);
         $this->almacen = Almacen::create(['codigo' => 'ALM01', 'nombre' => 'Principal', 'es_principal' => true]);
         $this->proveedor = Proveedor::create(['numero_documento' => '20100000001', 'razon_social' => 'Droguería Sur', 'dias_credito' => 30, 'moneda_id' => $this->soles->id]);
@@ -106,20 +107,15 @@ class ComprobantesYPagosTest extends TestCase
         ];
     }
 
-    public function test_registra_comprobante_desde_orden_e_ingresa_stock(): void
+    public function test_compra_directa_sin_orden_ingresa_stock(): void
     {
-        $orden = $this->orden();
-        $detalleOrden = $orden->detalles()->first();
-
         $this->actingAs($this->usuario)
-            ->post(route('compras.comprobantes.store'), $this->datos(
-                ['orden_compra_detalle_id' => $detalleOrden->id],
-                ['orden_compra_id' => $orden->id],
-            ))
+            ->post(route('compras.comprobantes.store'), $this->datos())
             ->assertSessionHasNoErrors()
             ->assertRedirect();
 
         $compra = Compra::query()->sole();
+        $this->assertTrue($compra->ingresa_stock);
         $this->assertSame('F001', $compra->serie);
         $this->assertEquals(200, (float) $compra->subtotal);
         $this->assertEquals(236, (float) $compra->total);
@@ -136,30 +132,15 @@ class ComprobantesYPagosTest extends TestCase
         $this->assertSame('COMPRA', $kardex->tipo_movimiento);
         $this->assertEquals(500, (float) $kardex->saldo_cantidad);
         $this->assertEquals(200, (float) $kardex->saldo_valorizado);
-
-        $this->assertEquals(4, (float) $detalleOrden->fresh()->cantidad_recibida);
-        $this->assertSame('PARCIAL', $orden->fresh()->estado);
     }
 
-    public function test_no_permite_recibir_mas_de_lo_pendiente_ni_duplicar_comprobante(): void
+    public function test_no_permite_duplicar_comprobante(): void
     {
-        $orden = $this->orden(3);
-        $detalleOrden = $orden->detalles()->first();
+        $this->actingAs($this->usuario)->post(route('compras.comprobantes.store'), $this->datos())->assertSessionHasNoErrors();
 
-        $this->actingAs($this->usuario)
-            ->post(route('compras.comprobantes.store'), $this->datos(
-                ['orden_compra_detalle_id' => $detalleOrden->id],
-                ['orden_compra_id' => $orden->id],
-            ))
-            ->assertSessionHasErrors('items.0.cantidad');
-        $this->assertSame(0, Compra::query()->count());
-
-        $this->post(route('compras.comprobantes.store'), $this->datos(['cantidad' => 3, 'orden_compra_detalle_id' => $detalleOrden->id], ['orden_compra_id' => $orden->id]))
-            ->assertSessionHasNoErrors();
-        $this->assertSame('RECIBIDA', $orden->fresh()->estado);
-
-        $this->post(route('compras.comprobantes.store'), $this->datos())
+        $this->post(route('compras.comprobantes.store'), $this->datos(['numero_lote' => 'OTRO']))
             ->assertSessionHasErrors('numero');
+        $this->assertSame(1, Compra::query()->count());
     }
 
     public function test_pago_a_cuenta_cancelacion_y_anulacion_de_pago(): void
@@ -198,14 +179,9 @@ class ComprobantesYPagosTest extends TestCase
         $this->assertSame('PARCIAL', $compra->estado_pago);
     }
 
-    public function test_anular_comprobante_retira_stock_y_devuelve_cantidad_a_la_orden(): void
+    public function test_anular_compra_directa_retira_stock(): void
     {
-        $orden = $this->orden();
-        $detalleOrden = $orden->detalles()->first();
-        $this->actingAs($this->usuario)->post(route('compras.comprobantes.store'), $this->datos(
-            ['orden_compra_detalle_id' => $detalleOrden->id],
-            ['orden_compra_id' => $orden->id],
-        ));
+        $this->actingAs($this->usuario)->post(route('compras.comprobantes.store'), $this->datos());
         $compra = Compra::query()->sole();
 
         $this->post(route('compras.comprobantes.anular', $compra))->assertSessionHasNoErrors();
@@ -215,8 +191,6 @@ class ComprobantesYPagosTest extends TestCase
         $this->assertEquals(0, (float) $compra->saldo);
         $this->assertEquals(0, (float) StockLote::query()->sole()->cantidad);
         $this->assertSame('ANULACION', Kardex::query()->orderByDesc('id')->first()->tipo_movimiento);
-        $this->assertEquals(0, (float) $detalleOrden->fresh()->cantidad_recibida);
-        $this->assertSame('APROBADA', $orden->fresh()->estado);
     }
 
     public function test_nota_de_venta_se_registra_sin_igv_y_mensajes_en_espanol(): void
@@ -271,10 +245,13 @@ class ComprobantesYPagosTest extends TestCase
                 ->where('trazabilidad.ordenes.0.numero', 'OC01-000001'));
 
         // Con mercadería recibida no se puede anular
-        $this->post(route('compras.comprobantes.store'), $this->datos(['orden_compra_detalle_id' => $detalleOrden->id], ['orden_compra_id' => $orden->id]));
+        $this->post(route('almacen.recepciones.store'), [
+            'orden_compra_id' => $orden->id, 'almacen_id' => $this->almacen->id, 'fecha' => now()->toDateString(),
+            'items' => [['orden_compra_detalle_id' => $detalleOrden->id, 'cantidad' => 2, 'numero_lote' => 'L1', 'fecha_vencimiento' => now()->addYear()->toDateString()]],
+        ])->assertSessionHasNoErrors();
         $this->post(route('compras.ordenes_compra.anular', $orden))->assertSessionHasErrors('estado');
 
-        $this->post(route('compras.comprobantes.anular', Compra::query()->sole()));
+        $this->post(route('almacen.recepciones.anular', Recepcion::query()->sole()))->assertSessionHasNoErrors();
         $this->post(route('compras.ordenes_compra.anular', $orden), ['motivo' => 'Sin stock'])->assertSessionHasNoErrors();
         $this->assertSame('ANULADA', $orden->fresh()->estado);
         $this->assertStringContainsString('Anulada: Sin stock', $orden->fresh()->observacion);

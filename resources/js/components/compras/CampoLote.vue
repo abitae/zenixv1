@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import ComprobanteCompraController from '@/actions/App/Http/Controllers/Compras/ComprobanteCompraController';
 import { Input } from '@/components/ui/input';
 import { fecha } from '@/lib/formato';
@@ -10,7 +10,7 @@ export type LoteExistente = {
     fecha_vencimiento: string;
 };
 
-/** Lotes por producto, compartidos entre todas las líneas del formulario. */
+/** La caché de esta línea se renueva al cambiar de producto o fallar la consulta. */
 const cache = new Map<number, Promise<LoteExistente[]>>();
 
 function lotesDe(productoId: number): Promise<LoteExistente[]> {
@@ -20,13 +20,12 @@ function lotesDe(productoId: number): Promise<LoteExistente[]> {
         });
         cache.set(
             productoId,
-            fetch(url, { headers: { Accept: 'application/json' } })
-                .then((r) => (r.ok ? r.json() : []))
-                .catch(() => {
-                    cache.delete(productoId);
-
-                    return [];
-                }),
+            fetch(url, { headers: { Accept: 'application/json' } }).then(
+                (r) => {
+                    if (!r.ok) throw new Error();
+                    return r.json();
+                },
+            ),
         );
     }
 
@@ -45,9 +44,24 @@ const emit = defineEmits<{ existente: [lote: LoteExistente | null] }>();
 const id = useId();
 const lotes = ref<LoteExistente[]>([]);
 
+const fallo = ref(false);
+let version = 0;
+onBeforeUnmount(() => {
+    version++;
+});
 const cargar = async () => {
-    lotes.value = await lotesDe(props.productoId);
-    comprobar();
+    const solicitud = ++version;
+    const producto = props.productoId;
+    fallo.value = false;
+    try {
+        const datos = await lotesDe(producto);
+        if (solicitud !== version) return;
+        lotes.value = datos;
+        comprobar();
+    } catch {
+        cache.delete(producto);
+        if (solicitud === version) fallo.value = true;
+    }
 };
 
 const coincidencia = computed(
@@ -60,6 +74,16 @@ const coincidencia = computed(
 const comprobar = () => emit('existente', coincidencia.value);
 
 watch(coincidencia, comprobar);
+watch(
+    () => props.productoId,
+    () => {
+        version++;
+        cache.clear();
+        lotes.value = [];
+        fallo.value = false;
+        if (modelo.value) void cargar();
+    },
+);
 // Si la línea ya trae un lote (p. ej. al dividir), se valida contra los existentes
 if (modelo.value) {
     void cargar();
@@ -76,6 +100,14 @@ if (modelo.value) {
         :aria-invalid="invalido"
         @focus="cargar"
     />
+    <button
+        v-if="fallo"
+        type="button"
+        class="text-xs text-destructive underline"
+        @click="cargar"
+    >
+        No se pudo verificar el lote. Reintentar
+    </button>
     <datalist :id="id">
         <option
             v-for="l in lotes"

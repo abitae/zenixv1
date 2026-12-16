@@ -1,4 +1,12 @@
 <script setup lang="ts">
+import TotalesComprobante from '@/components/compras/TotalesComprobante.vue';
+import SelectorDocumento from '@/components/compras/SelectorDocumento.vue';
+import EstadoDocumento from '@/components/compras/EstadoDocumento.vue';
+import {
+    useTecladoDocumento,
+    avanzarLinea,
+} from '@/composables/useTecladoDocumento';
+import { diasHasta } from '@/components/almacen/inventario';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     AlertTriangle,
@@ -9,7 +17,7 @@ import {
     Split,
     Trash2,
 } from '@lucide/vue';
-import { useDebounceFn } from '@vueuse/core';
+import { useDuplicado } from '@/composables/useDuplicado';
 import { computed, ref, watch } from 'vue';
 import ComprobanteCompraController from '@/actions/App/Http/Controllers/Compras/ComprobanteCompraController';
 import BuscadorProductos from '@/components/compras/BuscadorProductos.vue';
@@ -50,14 +58,9 @@ type OrdenFormulario = {
 
 const props = defineProps<{
     orden: OrdenFormulario | null;
-    ordenesPendientes: {
-        id: number;
-        numero: string;
-        fecha: string;
-        estado: string;
-        proveedor: { id: number; razon_social: string };
-    }[];
-    proveedores: ProveedorOpcion[];
+    urlOrdenes: string;
+    urlProveedores: string;
+    proveedorInicial: ProveedorOpcion | null;
     almacenes: { id: number; codigo: string; nombre: string }[];
     almacenDefecto: number | null;
     monedas: MonedaOpcion[];
@@ -99,14 +102,7 @@ const form = useForm<DatosComprobante>({
 });
 
 /* Importar desde una orden de compra: recarga la página con la orden precargada */
-const ordenElegida = ref<number | null>(o?.id ?? null);
-const opcionesOrden = computed(() =>
-    props.ordenesPendientes.map((x) => ({
-        value: x.id,
-        label: `${x.numero} — ${x.proveedor.razon_social} (${fecha(x.fecha)})`,
-    })),
-);
-watch(ordenElegida, (id) => {
+function elegirOrden(id: number | null) {
     if (id !== (o?.id ?? null)) {
         router.get(
             ComprobanteCompraController.create.url({
@@ -114,14 +110,12 @@ watch(ordenElegida, (id) => {
             }),
         );
     }
-});
-
-const opcionesProveedor = computed(() =>
-    props.proveedores.map((p) => ({
-        value: p.id,
-        label: `${p.razon_social} — ${p.numero_documento}`,
-    })),
-);
+}
+const proveedor = ref(props.proveedorInicial);
+function elegirProveedor(p: ProveedorOpcion | null) {
+    proveedor.value = p;
+    form.proveedor_id = p?.id ?? null;
+}
 const opcionesAlmacen = computed(() =>
     props.almacenes.map((a) => ({
         value: a.id,
@@ -155,9 +149,7 @@ watch(
 watch(
     () => form.proveedor_id,
     (id) => {
-        const monedaProveedor = props.proveedores.find(
-            (p) => p.id === id,
-        )?.moneda_id;
+        const monedaProveedor = proveedor.value?.moneda_id;
         if (!o && monedaProveedor) {
             form.moneda_id = monedaProveedor;
         }
@@ -170,10 +162,7 @@ const diasCredito = computed(() => {
         return Number(o.condicion_pago.match(/^CREDITO_(\d+)$/)?.[1] ?? 0);
     }
 
-    return (
-        props.proveedores.find((p) => p.id === form.proveedor_id)
-            ?.dias_credito ?? 0
-    );
+    return proveedor.value?.dias_credito ?? 0;
 });
 const vencimientoManual = ref(false);
 const recalcularVencimiento = () => {
@@ -283,15 +272,6 @@ const dividir = (i: number) => {
 };
 
 /* Vencimiento corto: dentro de los días de alerta configurados en la empresa */
-const hoy = hoyLocal();
-const diasHasta = (f: string) => {
-    const [a, m, d] = f.split('-').map(Number);
-    const [ha, hm, hd] = hoy.split('-').map(Number);
-
-    return Math.round(
-        (Date.UTC(a, m - 1, d) - Date.UTC(ha, hm - 1, hd)) / 86_400_000,
-    );
-};
 const vencimientoCorto = (l: LineaComprobante) =>
     !!l.fecha_vencimiento &&
     diasHasta(l.fecha_vencimiento) <= props.diasAlertaVencimiento;
@@ -304,51 +284,7 @@ const rellenarNumero = () => {
     }
     form.serie = form.serie.trim().toUpperCase();
 };
-const duplicado = ref<{ id: number; estado: string } | null>(null);
-const verificarDuplicado = useDebounceFn(async () => {
-    if (!form.proveedor_id || !form.serie.trim() || !form.numero.trim()) {
-        duplicado.value = null;
-
-        return;
-    }
-    const url = ComprobanteCompraController.existe.url({
-        query: {
-            proveedor_id: form.proveedor_id,
-            tipo_comprobante: form.tipo_comprobante,
-            serie: form.serie,
-            numero: form.numero,
-        },
-    });
-    try {
-        const r = await fetch(url, { headers: { Accept: 'application/json' } });
-        const datos = r.ok ? await r.json() : null;
-        duplicado.value = datos?.existe
-            ? { id: datos.id, estado: datos.estado }
-            : null;
-    } catch {
-        duplicado.value = null;
-    }
-}, 400);
-watch(
-    () => [form.proveedor_id, form.tipo_comprobante, form.serie, form.numero],
-    verificarDuplicado,
-);
-
-/* Enter en la tabla avanza al siguiente campo en lugar de enviar */
-const siguienteCampo = (e: KeyboardEvent) => {
-    const actual = e.target as HTMLElement;
-    if (actual.tagName !== 'INPUT') {
-        return;
-    }
-    e.preventDefault();
-    const campos = Array.from(
-        (e.currentTarget as HTMLElement).querySelectorAll<HTMLInputElement>(
-            'input:not([disabled])',
-        ),
-    );
-    campos[campos.indexOf(actual as HTMLInputElement) + 1]?.focus();
-};
-
+const { duplicado, estadoConsulta } = useDuplicado(form);
 const opcionesPresentacion = (l: LineaComprobante) =>
     l.producto.presentaciones.map((p) => ({
         value: p.id,
@@ -367,7 +303,7 @@ const igvMonto = computed(
 );
 const total = computed(() => subtotal.value + igvMonto.value);
 
-/* Cuadre contra el total impreso en el comprobante (solo informativo) */
+/* Cuadre contra el total impreso en el comprobante */
 const totalImpreso = ref<number | string>('');
 const diferencia = computed(() =>
     totalImpreso.value === ''
@@ -376,26 +312,44 @@ const diferencia = computed(() =>
 );
 
 const guardar = () => {
+    if (form.processing || !form.items.length) return;
+    if (
+        diferencia.value &&
+        !window.confirm(
+            'El total impreso difiere del calculado en ' +
+                num(diferencia.value) +
+                '. ¿Registrar de todos modos?',
+        )
+    )
+        return;
     form.transform((d) => ({
         ...d,
         items: d.items.map(
             // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            ({ producto, pendiente, ...resto }) => resto,
+            ({ producto, pendiente, recepcion, ...resto }) =>
+                // El lote de lo recibido ya está registrado en la nota de ingreso
+                resto.recepcion_detalle_id
+                    ? { ...resto, numero_lote: null, fecha_vencimiento: null }
+                    : resto,
         ),
     })).submit(ComprobanteCompraController.store(), { preserveScroll: true });
 };
 
 // Aviso al abandonar el formulario con cambios sin guardar
 const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
+const teclaDocumento = useTecladoDocumento(() => form.errors);
 </script>
 
 <template>
     <Head title="Registrar comprobante de compra" />
     <form
+        ref="documento"
+        @keydown.capture="teclaDocumento"
         class="compacto flex flex-1 flex-col gap-3 p-3 md:p-4"
         novalidate
         @submit.prevent="guardar"
     >
+        <EstadoDocumento :errores="form.errors" selector :producto="!o" />
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2.5">
                 <div
@@ -421,7 +375,11 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                         >Cancelar</Link
                     >
                 </Button>
-                <Button type="submit" size="sm" :disabled="form.processing">
+                <Button
+                    type="submit"
+                    size="sm"
+                    :disabled="form.processing || !form.items.length"
+                >
                     <Spinner v-if="form.processing" />
                     <Save v-else />
                     Registrar comprobante
@@ -438,15 +396,17 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                     label="Orden de compra"
                     :ayuda="
                         o
-                            ? `Condición: ${condicionPago(o.condicion_pago)}. Se cargaron las cantidades pendientes de recibir.`
-                            : 'Opcional. Elige una orden para cargar sus productos pendientes.'
+                            ? `Condición: ${condicionPago(o.condicion_pago)}. Se cargó lo recibido en almacén que falta facturar.`
+                            : 'Compra directa: la mercadería ingresa al almacén con este comprobante. Elige una orden para facturar lo ya recibido.'
                     "
                     class="col-span-12 lg:col-span-6"
                 >
-                    <CampoSelect
-                        v-model="ordenElegida"
-                        :opciones="opcionesOrden"
-                        vacio="— Sin orden de compra —"
+                    <SelectorDocumento
+                        etiqueta="Orden de compra"
+                        :url="urlOrdenes"
+                        :actual="o?.numero ?? ''"
+                        @orden="elegirOrden"
+                        vacio="— Sin orden de compra (compra directa) —"
                     />
                 </Campo>
                 <Campo
@@ -493,6 +453,9 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                         :aria-invalid="!!duplicado || undefined"
                         @blur="rellenarNumero"
                     />
+                    <span role="status" class="text-xs text-muted-foreground">{{
+                        estadoConsulta
+                    }}</span>
                     <Link
                         v-if="duplicado"
                         :href="ComprobanteCompraController.show(duplicado.id)"
@@ -507,10 +470,18 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                     :error="form.errors.proveedor_id"
                     class="col-span-12 lg:col-span-6"
                 >
-                    <CampoSelect
-                        v-model="form.proveedor_id"
-                        :opciones="opcionesProveedor"
-                        vacio="— Seleccione —"
+                    <SelectorDocumento
+                        etiqueta="Proveedor"
+                        :url="urlProveedores"
+                        :actual="
+                            proveedor
+                                ? proveedor.razon_social +
+                                  ' · ' +
+                                  proveedor.numero_documento
+                                : ''
+                        "
+                        @proveedor="elegirProveedor"
+                        vacio="Seleccione proveedor"
                         :disabled="!!o"
                     />
                 </Campo>
@@ -591,12 +562,12 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                 class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
             >
                 <h2 class="text-sm font-semibold">
-                    Productos recibidos
+                    {{ o ? 'Mercadería recibida por facturar' : 'Productos' }}
                     <span class="font-normal text-muted-foreground"
                         >({{ form.items.length }})</span
                     >
                 </h2>
-                <div class="w-full sm:w-[28rem]">
+                <div v-if="!o" class="w-full sm:w-[28rem]">
                     <BuscadorProductos
                         :almacen-id="form.almacen_id"
                         :agregados="[]"
@@ -605,7 +576,10 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                 </div>
             </header>
 
-            <div v-if="form.items.length" class="overflow-x-auto">
+            <div
+                v-if="form.items.length"
+                class="max-h-[55vh] overflow-auto [&_td]:tabular-nums [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10 [&_thead]:bg-muted"
+            >
                 <table class="w-full text-sm">
                     <thead
                         class="bg-muted/50 text-[11px] font-semibold text-muted-foreground uppercase"
@@ -625,7 +599,7 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                             <th class="w-10" />
                         </tr>
                     </thead>
-                    <tbody @keydown.enter="siguienteCampo">
+                    <tbody @keydown.enter="avanzarLinea">
                         <tr
                             v-for="(l, i) in form.items"
                             :key="i"
@@ -647,8 +621,8 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                                     <template v-if="l.producto.laboratorio">
                                         · {{ l.producto.laboratorio }}</template
                                     >
-                                    <template v-if="l.orden_compra_detalle_id">
-                                        · pendiente en OC:
+                                    <template v-if="l.recepcion_detalle_id">
+                                        · {{ l.recepcion }} · por facturar:
                                         {{ cant(l.pendiente) }}</template
                                     >
                                 </p>
@@ -688,6 +662,7 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                             <td class="px-2 py-2">
                                 <Input
                                     v-model="l.bonificacion"
+                                    :disabled="!!l.recepcion_detalle_id"
                                     type="number"
                                     min="0"
                                     step="any"
@@ -723,7 +698,15 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                                 </p>
                             </td>
                             <td class="px-2 py-2">
+                                <span
+                                    v-if="l.recepcion_detalle_id"
+                                    class="mt-1.5 inline-flex items-center gap-1 font-mono text-xs"
+                                    ><Lock
+                                        class="size-3 text-muted-foreground"
+                                    />{{ l.numero_lote }}</span
+                                >
                                 <CampoLote
+                                    v-else
                                     v-model="l.numero_lote"
                                     :producto-id="l.producto_id"
                                     :invalido="!!error(i, 'numero_lote')"
@@ -743,7 +726,13 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                                 </p>
                             </td>
                             <td class="px-2 py-2">
+                                <span
+                                    v-if="l.recepcion_detalle_id"
+                                    class="mt-1.5 inline-block text-xs"
+                                    >{{ fecha(l.fecha_vencimiento) }}</span
+                                >
                                 <Input
+                                    v-else
                                     v-model="l.fecha_vencimiento"
                                     type="date"
                                     :disabled="lotesBloqueados[i]"
@@ -784,6 +773,7 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                             </td>
                             <td class="px-1 py-2 whitespace-nowrap">
                                 <button
+                                    v-if="!l.recepcion_detalle_id"
                                     type="button"
                                     class="mt-0.5 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                                     title="Dividir en otro lote"
@@ -803,76 +793,15 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                             </td>
                         </tr>
                     </tbody>
-                    <tfoot class="border-t bg-muted/30 text-sm">
-                        <tr>
-                            <td
-                                colspan="8"
-                                class="px-3 pt-2 text-right text-muted-foreground"
-                            >
-                                Subtotal
-                            </td>
-                            <td class="px-2 pt-2 text-right tabular-nums">
-                                {{ moneda?.simbolo }} {{ num(subtotal) }}
-                            </td>
-                            <td />
-                        </tr>
-                        <tr>
-                            <td
-                                colspan="8"
-                                class="px-3 text-right text-muted-foreground"
-                            >
-                                IGV ({{ igvAplicable }} %)
-                            </td>
-                            <td class="px-2 text-right tabular-nums">
-                                {{ moneda?.simbolo }} {{ num(igvMonto) }}
-                            </td>
-                            <td />
-                        </tr>
-                        <tr class="font-semibold">
-                            <td colspan="8" class="px-3 pb-2 text-right">
-                                Total
-                            </td>
-                            <td class="px-2 pb-2 text-right tabular-nums">
-                                {{ moneda?.simbolo }} {{ num(total) }}
-                            </td>
-                            <td />
-                        </tr>
-                        <tr>
-                            <td
-                                colspan="8"
-                                class="px-3 pb-2 text-right text-muted-foreground"
-                            >
-                                <span
-                                    v-if="
-                                        totalImpreso !== '' && diferencia !== 0
-                                    "
-                                    class="mr-2 inline-flex items-center gap-1 text-amber-600 dark:text-amber-400"
-                                >
-                                    <AlertTriangle class="size-3.5" />
-                                    Diferencia de {{ moneda?.simbolo }}
-                                    {{ num(diferencia) }} con lo calculado
-                                </span>
-                                <span
-                                    v-else-if="totalImpreso !== ''"
-                                    class="mr-2 text-emerald-600 dark:text-emerald-400"
-                                    >Cuadra con lo calculado</span
-                                >
-                                Total según comprobante
-                            </td>
-                            <td class="px-2 pb-2">
-                                <Input
-                                    v-model="totalImpreso"
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    placeholder="Opcional"
-                                    class="text-right"
-                                    @keydown.enter.prevent
-                                />
-                            </td>
-                            <td />
-                        </tr>
-                    </tfoot>
+                    <TotalesComprobante
+                        v-model="totalImpreso"
+                        :simbolo="moneda?.simbolo"
+                        :subtotal="subtotal"
+                        :igv-aplicable="igvAplicable"
+                        :igv-monto="igvMonto"
+                        :total="total"
+                        :diferencia="diferencia"
+                    />
                 </table>
             </div>
             <div
@@ -880,7 +809,11 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                 class="flex flex-col items-center gap-2 px-4 py-10 text-center text-sm text-muted-foreground"
             >
                 <PackageSearch class="size-8 opacity-50" />
-                Elige una orden de compra o busca productos para agregarlos.
+                {{
+                    o
+                        ? 'Lo recibido de esta orden ya está facturado. Si llegó más mercadería, regístrala primero en Almacén › Recepciones.'
+                        : 'Elige una orden de compra para facturar lo recibido, o busca productos para una compra directa.'
+                }}
             </div>
         </section>
 
@@ -906,7 +839,11 @@ const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
                     >{{ moneda?.simbolo }} {{ num(total) }}</strong
                 >
             </span>
-            <Button type="submit" size="sm" :disabled="form.processing">
+            <Button
+                type="submit"
+                size="sm"
+                :disabled="form.processing || !form.items.length"
+            >
                 <Spinner v-if="form.processing" />
                 <Save v-else />
                 Registrar comprobante

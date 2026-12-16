@@ -6,6 +6,10 @@ export const TIPOS_DOCUMENTO = [
     { value: 'CE', label: 'C. extranjería' },
 ];
 
+export type ImporteMoneda = {
+    importe: string | number;
+    moneda: { codigo: string };
+};
 export type Direccion = {
     id?: number | null;
     nombre: string;
@@ -36,13 +40,21 @@ export type Cliente = {
     activo: boolean;
     vendedor: { id: number; codigo: string; nombres: string } | null;
     lista_precio: { id: number; nombre: string } | null;
+    ventas: ImporteMoneda[];
+    direcciones_count: number;
     direcciones: (Direccion & { id: number })[];
     deuda: string | null;
 };
 
 export type DatosCliente = Omit<
     Cliente,
-    'id' | 'vendedor' | 'lista_precio' | 'deuda' | 'direcciones'
+    | 'id'
+    | 'ventas'
+    | 'direcciones_count'
+    | 'vendedor'
+    | 'lista_precio'
+    | 'deuda'
+    | 'direcciones'
 > & {
     direcciones: Direccion[];
 };
@@ -71,6 +83,8 @@ export type Proveedor = {
     dias_credito: number;
     activo: boolean;
     moneda: { id: number; codigo: string; simbolo: string } | null;
+    compras: ImporteMoneda[];
+    contacto_principal: Contacto | null;
     contactos: (Contacto & { id: number })[];
     productos_count: number;
     deuda: string | null;
@@ -78,7 +92,13 @@ export type Proveedor = {
 
 export type DatosProveedor = Omit<
     Proveedor,
-    'id' | 'moneda' | 'contactos' | 'productos_count' | 'deuda'
+    | 'id'
+    | 'compras'
+    | 'contacto_principal'
+    | 'moneda'
+    | 'contactos'
+    | 'productos_count'
+    | 'deuda'
 > & {
     contactos: Contacto[];
 };

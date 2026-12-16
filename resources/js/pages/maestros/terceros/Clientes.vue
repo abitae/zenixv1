@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import FichaTercero from '@/components/maestros/terceros/FichaTercero.vue';
+import ImportesMoneda from '@/components/maestros/terceros/ImportesMoneda.vue';
+import { BotonExportar } from '@/components/maestros';
+import { puedeActual } from '@/lib/permisos';
 import { Lock, Plus, Users } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import ClienteController from '@/actions/App/Http/Controllers/Maestros/ClienteController';
 import {
     AccionesFila,
@@ -47,9 +51,12 @@ defineOptions({
     },
 });
 
-const { filtros, ordenar, irA } = useListado(props.filtros);
+const { filtros, ordenar, irA, hayFiltros, restablecer } = useListado(
+    props.filtros,
+);
 
 const m = useMantenimiento<Cliente, DatosCliente>({
+    ficha: (id) => ClienteController.ficha.url(id),
     store: ClienteController.store,
     update: ClienteController.update,
     destroy: ClienteController.destroy,
@@ -111,6 +118,12 @@ const m = useMantenimiento<Cliente, DatosCliente>({
     }),
 });
 const { form } = m;
+const abierta = ref(false);
+const ficha = ref('');
+function consultar(fila: { id: number }) {
+    ficha.value = ClienteController.ficha.url(fila.id);
+    abierta.value = true;
+}
 
 const tonos: Record<
     string,
@@ -167,7 +180,6 @@ const columnas: Columna[] = [
     {
         key: 'deuda',
         label: 'Deuda',
-        sortable: true,
         align: 'right',
         class: 'w-28',
     },
@@ -181,11 +193,23 @@ const columnas: Columna[] = [
         descripcion="Farmacias, boticas, clínicas y público; condiciones de crédito y locales de entrega"
         :icono="Users"
     >
-        <template #acciones>
-            <Button size="sm" @click="m.nuevo()"><Plus /> Nuevo cliente</Button>
+        <template #acciones
+            ><BotonExportar />
+            <Button v-if="puedeActual('crear')" size="sm" @click="m.nuevo()"
+                ><Plus /> Nuevo cliente</Button
+            >
         </template>
 
+        <p
+            role="status"
+            v-if="m.cargando.value || m.fallo.value"
+            class="text-sm"
+        >
+            {{ m.fallo.value || 'Cargando ficha…' }}
+        </p>
         <BarraFiltros
+            :limpiable="hayFiltros || !!filtros.estado"
+            @limpiar="restablecer"
             v-model:q="filtros.q"
             v-model:estado="filtros.estado"
             placeholder="RUC/DNI, razón social, correo, teléfono…"
@@ -218,7 +242,7 @@ const columnas: Columna[] = [
             :sort="filtros.sort"
             :dir="filtros.dir"
             @ordenar="ordenar"
-            @fila="m.editar"
+            @fila="consultar"
         >
             <template #cell-numero_documento="{ fila }">
                 <div class="font-mono text-xs">{{ fila.numero_documento }}</div>
@@ -235,8 +259,8 @@ const columnas: Columna[] = [
                 </div>
                 <p class="truncate text-xs text-muted-foreground">
                     {{ fila.direccion_fiscal ?? 'Sin dirección'
-                    }}<template v-if="fila.direcciones.length">
-                        · {{ fila.direcciones.length }} local(es)</template
+                    }}<template v-if="fila.direcciones_count">
+                        · {{ fila.direcciones_count }} local(es)</template
                     >
                 </p>
             </template>
@@ -264,14 +288,29 @@ const columnas: Columna[] = [
                 <span v-else class="text-muted-foreground">—</span>
             </template>
             <template #cell-deuda="{ fila }">
-                <span
-                    v-if="Number(fila.deuda ?? 0) > 0"
+                <ImportesMoneda
+                    :importes="fila.ventas"
+                    :parcial="fila.condicion_pago === 'CREDITO'"
+                />
+                <p
+                    v-if="fila.condicion_pago === 'CREDITO'"
                     :class="
-                        excedido(fila) ? 'font-medium text-destructive' : ''
+                        excedido(fila)
+                            ? 'text-destructive'
+                            : 'text-muted-foreground'
                     "
-                    >{{ soles(fila.deuda) }}</span
+                    class="text-xs"
                 >
-                <span v-else class="text-muted-foreground">—</span>
+                    {{ excedido(fila) ? 'Exceso' : 'Disponible' }}
+                    {{
+                        soles(
+                            Math.abs(
+                                Number(fila.limite_credito) -
+                                    Number(fila.deuda ?? 0),
+                            ),
+                        )
+                    }}
+                </p>
             </template>
             <template #cell-activo="{ fila }">
                 <Etiqueta v-if="fila.bloqueado" tono="rojo"
@@ -283,7 +322,15 @@ const columnas: Columna[] = [
                 <AccionesFila
                     @editar="m.editar(fila)"
                     @eliminar="m.confirmarEliminar(fila)"
-                />
+                >
+                    <button
+                        type="button"
+                        class="rounded px-2 py-1 text-xs font-medium hover:bg-muted"
+                        @click="consultar(fila)"
+                    >
+                        Ficha
+                    </button></AccionesFila
+                >
             </template>
         </TablaDatos>
 
@@ -293,12 +340,15 @@ const columnas: Columna[] = [
             @ir="irA"
         />
 
-        <template #dialogos>
+        <template #dialogos
+            ><FichaTercero v-model="abierta" :url="ficha" />
             <DialogoFormulario
                 v-model:abierto="m.abierto.value"
                 :titulo="m.editando.value ? 'Editar cliente' : 'Nuevo cliente'"
                 :descripcion="m.editando.value?.razon_social"
                 :procesando="form.processing"
+                :cambios="form.isDirty"
+                :errores="form.errors"
                 ancho="xl"
                 @guardar="m.guardar"
             >

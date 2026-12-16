@@ -1,6 +1,7 @@
 import type { InertiaForm } from '@inertiajs/vue3';
 import { router, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { puedeActual } from '@/lib/permisos';
+import { onBeforeUnmount, ref } from 'vue';
 
 type Accion = {
     url: string;
@@ -12,6 +13,7 @@ type Opciones<T, F> = {
     update: (id: number) => Accion;
     destroy: (id: number) => Accion;
     /** Valores de un registro nuevo. */
+    ficha?: (id: number) => string;
     vacio: () => F;
     /** Valores del formulario a partir de un registro existente. */
     desde: (registro: T) => F;
@@ -35,13 +37,52 @@ export function useMantenimiento<T extends { id: number }, F extends object>(
         form.clearErrors();
     };
 
+    let consulta: AbortController | undefined;
+    let version: string | undefined;
+    const cargando = ref(false);
+    const fallo = ref('');
+    onBeforeUnmount(() => consulta?.abort());
     const nuevo = () => {
+        if (!puedeActual('crear')) return;
+        consulta?.abort();
+        version = undefined;
+        cargando.value = false;
+        fallo.value = '';
         editando.value = null;
         cargar(opciones.vacio());
         abierto.value = true;
     };
 
-    const editar = (registro: T) => {
+    const editar = async (registro: T) => {
+        if (!puedeActual('editar')) return;
+        if (opciones.ficha) {
+            consulta?.abort();
+            const control = new AbortController();
+            consulta = control;
+            cargando.value = true;
+            fallo.value = '';
+            try {
+                const respuesta = await fetch(
+                    opciones.ficha(registro.id) + '?editar=1',
+                    {
+                        signal: control.signal,
+                        headers: { Accept: 'application/json' },
+                    },
+                );
+                if (!respuesta.ok) throw new Error();
+                const ficha = await respuesta.json();
+                if (control.signal.aborted) return;
+                registro = { ...registro, ...ficha.registro };
+                version = ficha.version;
+            } catch {
+                if (!control.signal.aborted)
+                    fallo.value =
+                        'No se pudo cargar la ficha. Vuelva a intentar la edición.';
+                return;
+            } finally {
+                if (!control.signal.aborted) cargando.value = false;
+            }
+        }
         editando.value = registro;
         cargar(opciones.desde(registro));
         abierto.value = true;
@@ -52,6 +93,8 @@ export function useMantenimiento<T extends { id: number }, F extends object>(
             ? opciones.update(editando.value.id)
             : opciones.store();
 
+        if (form.processing) return;
+        if (opciones.ficha) form.transform((datos) => ({ ...datos, version }));
         form.submit(accion, {
             preserveScroll: true,
             onSuccess: () => {
@@ -84,6 +127,8 @@ export function useMantenimiento<T extends { id: number }, F extends object>(
 
     return {
         abierto,
+        cargando,
+        fallo,
         editando,
         form,
         nuevo,

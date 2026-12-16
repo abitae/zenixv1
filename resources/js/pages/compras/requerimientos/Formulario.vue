@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EstadoDocumento from '@/components/compras/EstadoDocumento.vue';
+import { useTecladoDocumento } from '@/composables/useTecladoDocumento';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ClipboardList, Save } from '@lucide/vue';
 import { computed } from 'vue';
@@ -124,15 +126,19 @@ const cancelar = r
 
 // Aviso al abandonar el formulario con cambios sin guardar
 const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
+const teclaDocumento = useTecladoDocumento(() => form.errors);
 </script>
 
 <template>
     <Head :title="titulo" />
     <form
+        ref="documento"
+        @keydown.capture="teclaDocumento"
         class="compacto flex flex-1 flex-col gap-3 p-3 md:p-4"
         novalidate
         @submit.prevent="guardar"
     >
+        <EstadoDocumento :errores="form.errors" producto />
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2.5">
                 <div

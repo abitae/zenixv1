@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, watch, useTemplateRef } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -16,6 +16,8 @@ const props = withDefaults(
         titulo: string;
         descripcion?: string;
         procesando?: boolean;
+        cambios?: boolean;
+        errores?: Record<string, unknown>;
         ancho?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
         textoGuardar?: string;
         /** false: diálogo de solo consulta (sin botón de guardar). */
@@ -37,18 +39,58 @@ const clasesAncho = computed(
             '2xl': 'sm:max-w-6xl',
         })[props.ancho],
 );
+const visible = computed({
+    get: () => abierto.value,
+    set: (valor: boolean) => {
+        if (
+            !valor &&
+            (props.procesando ||
+                (props.cambios &&
+                    !window.confirm('¿Descartar los cambios sin guardar?')))
+        )
+            return;
+        abierto.value = valor;
+    },
+});
+const formulario = useTemplateRef<HTMLFormElement>('formulario');
+const mensajes = computed(() => [
+    ...new Set(
+        Object.values(props.errores ?? {})
+            .flat()
+            .filter(Boolean),
+    ),
+]);
+watch(
+    () => props.errores,
+    () => {
+        if (!mensajes.value.length) return;
+        const f = formulario.value;
+        const destino =
+            f?.querySelector<HTMLElement>(
+                '[aria-invalid=true]:enabled,[data-error-campo] :is(input,textarea,select,button):enabled',
+            ) ?? f?.querySelector<HTMLElement>('[role=alert]');
+        destino?.focus();
+        destino?.scrollIntoView({ block: 'center' });
+    },
+    { deep: true, flush: 'post' },
+);
+function guardar() {
+    if (props.conGuardar && !props.procesando) emit('guardar');
+}
 </script>
 
 <template>
-    <Dialog v-model:open="abierto">
+    <Dialog v-model:open="visible">
         <DialogContent
             :class="['gap-0 p-0', clasesAncho]"
             @interact-outside="(e) => procesando && e.preventDefault()"
         >
             <form
+                ref="formulario"
+                @keydown.ctrl.enter.capture.prevent.stop="guardar"
                 class="compacto flex max-h-[90vh] flex-col"
                 novalidate
-                @submit.prevent="emit('guardar')"
+                @submit.prevent="guardar"
             >
                 <DialogHeader class="border-b px-5 py-3 text-left">
                     <DialogTitle class="text-base">{{ titulo }}</DialogTitle>
@@ -58,6 +100,16 @@ const clasesAncho = computed(
                 </DialogHeader>
 
                 <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                    <ul
+                        v-if="mensajes.length"
+                        role="alert"
+                        tabindex="-1"
+                        class="mb-3 rounded-md border border-destructive/40 p-2 text-xs text-destructive"
+                    >
+                        <li v-for="mensaje in mensajes" :key="String(mensaje)">
+                            {{ mensaje }}
+                        </li>
+                    </ul>
                     <slot />
                 </div>
 
@@ -69,14 +121,15 @@ const clasesAncho = computed(
                         class="hidden text-[11px] text-muted-foreground sm:block"
                     >
                         <span class="text-destructive">*</span> Campos
-                        obligatorios
+                        obligatorios · Ctrl+Enter para guardar
                     </p>
                     <div class="flex gap-2">
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            @click="abierto = false"
+                            :disabled="procesando"
+                            @click="visible = false"
                             >{{ conGuardar ? 'Cancelar' : 'Cerrar' }}</Button
                         >
                         <Button

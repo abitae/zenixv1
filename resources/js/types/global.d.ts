@@ -24,6 +24,12 @@ declare module '@inertiajs/core' {
             pendientes: {
                 ordenes_entrega_vencida: number;
                 cuentas_vencidas: number;
+                bajo_minimo: number;
+                lotes_vencidos: number;
+                transferencias_en_transito: number;
+                ajustes_por_aprobar: number;
+                pedidos_por_facturar: number;
+                cobros_vencidos: number;
             } | null;
             [key: string]: unknown;
         };

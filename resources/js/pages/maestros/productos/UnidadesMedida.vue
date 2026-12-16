@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
+import PestanasTablas from '@/components/almacen/PestanasTablas.vue';
 import { Plus, Ruler } from '@lucide/vue';
 import UnidadMedidaController from '@/actions/App/Http/Controllers/Maestros/UnidadMedidaController';
 import {
@@ -33,7 +35,8 @@ const props = defineProps<{
 defineOptions({
     layout: {
         breadcrumbs: [
-            { title: 'Productos' },
+            { title: 'Almacén' },
+            { title: 'Tablas de productos' },
             {
                 title: 'Unidades de medida',
                 href: UnidadMedidaController.index().url,
@@ -73,8 +76,12 @@ const columnas: Columna[] = [
         :icono="Ruler"
     >
         <template #acciones>
-            <Button size="sm" @click="m.nuevo()"><Plus /> Nueva unidad</Button>
+            <Button v-if="puedeActual('crear')" size="sm" @click="m.nuevo()"
+                ><Plus /> Nueva unidad</Button
+            >
         </template>
+
+        <PestanasTablas />
 
         <BarraFiltros
             v-model:q="filtros.q"

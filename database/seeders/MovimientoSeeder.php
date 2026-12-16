@@ -766,10 +766,13 @@ class MovimientoSeeder extends Seeder
         $agrupado = [];
         foreach ($lineas as $l) {
             $k = $l['producto_presentacion_id'];
-            $agrupado[$k] ??= ['producto_id' => $l['producto_id'], 'producto_presentacion_id' => $k, 'cantidad' => 0, 'precio_unitario' => $l['precio_unitario'], 'descuento' => 0, 'subtotal' => 0];
+            $agrupado[$k] ??= ['producto_id' => $l['producto_id'], 'producto_presentacion_id' => $k, 'cantidad' => 0, 'factor' => $l['factor'], 'cantidad_atendida' => 0, 'precio_unitario' => $l['precio_unitario'], 'descuento' => 0, 'tipo_afectacion_igv' => $l['tipo_afectacion_igv'], 'subtotal' => 0, 'igv' => 0, 'total' => 0];
             $agrupado[$k]['cantidad'] += $l['cantidad'];
+            $agrupado[$k]['cantidad_atendida'] += $l['cantidad'];
             $agrupado[$k]['descuento'] += $l['descuento'];
             $agrupado[$k]['subtotal'] += $l['subtotal'];
+            $agrupado[$k]['igv'] += $l['igv'];
+            $agrupado[$k]['total'] += $l['total'];
         }
         $subtotal = round(array_sum(array_column($lineas, 'subtotal')), 2);
         $total = round(array_sum(array_column($lineas, 'total')), 2);
@@ -783,13 +786,19 @@ class MovimientoSeeder extends Seeder
             'vendedor_id' => $vendedor,
             'almacen_id' => $almacenId,
             'lista_precio_id' => $lista,
+            'moneda_id' => $this->pen,
+            'tipo_cambio' => 1,
+            'condicion_pago' => $cliente->condicion_pago === 'CREDITO' ? 'CREDITO' : 'CONTADO',
+            'dias_credito' => $cliente->condicion_pago === 'CREDITO' ? (int) $cliente->dias_credito : 0,
             'tipo' => 'PEDIDO',
             'valido_hasta' => Carbon::parse($fecha)->addDays(7)->toDateString(),
             'subtotal' => $subtotal,
+            'descuento' => round(array_sum(array_column($lineas, 'descuento')), 2),
             'igv' => round($total - $subtotal, 2),
             'total' => $total,
             'estado' => 'FACTURADO',
             'user_id' => $this->usuarioVendedor($vendedor),
+            'aprobado_at' => $fecha,
         ] + $this->ts($fecha));
 
         $this->insertarMasivo('pedido_venta_detalles', array_map(fn ($d) => ['pedido_id' => $pedidoId] + $d + $this->ts($fecha), array_values($agrupado)));
@@ -970,28 +979,32 @@ class MovimientoSeeder extends Seeder
                     if ($cantidad <= 0) {
                         continue;
                     }
+                    $reservas = [];
                     if ($estado === 'APROBADO') {
                         foreach ($asignacion as [$lote, $n]) {
                             $this->reservada[$almacenId][$lote] = ($this->reservada[$almacenId][$lote] ?? 0) + $n * $pres['factor'];
+                            $reservas[] = [$lote, $n * $pres['factor']];
                         }
                     }
                     $precio = $this->preciosLista[$lista][$pres['id']] ?? $pres['precio'];
                     $total = round($cantidad * $precio, 2);
+                    $subtotalLinea = $this->productos[$productoId]['igv'] === '10' ? round($total / (1 + self::IGV), 2) : $total;
                     $detalles[] = [
                         'producto_id' => $productoId, 'producto_presentacion_id' => $pres['id'], 'cantidad' => $cantidad,
-                        'precio_unitario' => $precio, 'descuento' => 0,
-                        'subtotal' => $this->productos[$productoId]['igv'] === '10' ? round($total / (1 + self::IGV), 2) : $total,
-                        '_total' => $total,
+                        'factor' => $pres['factor'], 'precio_unitario' => $precio, 'descuento' => 0,
+                        'tipo_afectacion_igv' => $this->productos[$productoId]['igv'],
+                        'subtotal' => $subtotalLinea, 'igv' => round($total - $subtotalLinea, 2), 'total' => $total,
+                        '_reservas' => $reservas,
                     ];
                 }
                 if (! $detalles) {
                     continue;
                 }
 
-                $serie = $this->serie('PEDIDO', $almacenId);
+                $serie = $this->serie($tipo === 'COTIZACION' ? 'COTIZACION_VENTA' : 'PEDIDO', $almacenId);
                 [, $ref] = $this->numerar($serie);
                 $subtotal = round(array_sum(array_column($detalles, 'subtotal')), 2);
-                $total = round(array_sum(array_column($detalles, '_total')), 2);
+                $total = round(array_sum(array_column($detalles, 'total')), 2);
                 $vendedor = $cliente->vendedor_id ?? $this->elegir($this->vendedores[$almacenId]);
 
                 $pedidoId = DB::table('pedidos_venta')->insertGetId([
@@ -1003,6 +1016,10 @@ class MovimientoSeeder extends Seeder
                     'vendedor_id' => $vendedor,
                     'almacen_id' => $almacenId,
                     'lista_precio_id' => $lista,
+                    'moneda_id' => $this->pen,
+                    'tipo_cambio' => 1,
+                    'condicion_pago' => $cliente->condicion_pago === 'CREDITO' ? 'CREDITO' : 'CONTADO',
+                    'dias_credito' => $cliente->condicion_pago === 'CREDITO' ? (int) $cliente->dias_credito : 0,
                     'tipo' => $tipo,
                     'valido_hasta' => Carbon::parse($fecha)->addDays(7)->toDateString(),
                     'subtotal' => $subtotal,
@@ -1010,13 +1027,20 @@ class MovimientoSeeder extends Seeder
                     'total' => $total,
                     'estado' => $estado,
                     'user_id' => $this->usuarioVendedor($vendedor),
+                    'aprobado_at' => $estado === 'APROBADO' ? $fecha : null,
                 ] + $this->ts($fecha));
 
-                $this->insertarMasivo('pedido_venta_detalles', array_map(function ($d) use ($pedidoId, $fecha) {
-                    unset($d['_total']);
-
-                    return ['pedido_id' => $pedidoId] + $d + $this->ts($fecha);
-                }, $detalles));
+                // Cada línea aprobada registra qué lotes retiene, para liberar exactamente lo reservado
+                foreach ($detalles as $d) {
+                    $reservas = $d['_reservas'];
+                    unset($d['_reservas']);
+                    $detalleId = DB::table('pedido_venta_detalles')->insertGetId(['pedido_id' => $pedidoId] + $d + $this->ts($fecha));
+                    foreach ($reservas as [$lote, $unidades]) {
+                        DB::table('pedido_venta_reservas')->insert([
+                            'pedido_detalle_id' => $detalleId, 'almacen_id' => $almacenId, 'lote_id' => $lote, 'cantidad_unidades' => $unidades,
+                        ] + $this->ts($fecha));
+                    }
+                }
             }
         }
     }

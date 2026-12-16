@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Services\Compras\PendientesCompras;
+use App\Services\Inventario\PendientesAlmacen;
+use App\Services\Ventas\PendientesVentas;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -44,7 +46,9 @@ class HandleInertiaRequests extends Middleware
             ],
             'sidebarOpen' => $request->cookie('sidebar_state') === 'true',
             // Contadores de pendientes junto a los menús (solo con sesión iniciada)
-            'pendientes' => fn () => $request->user() ? app(PendientesCompras::class)->contadores() : null,
+            'pendientes' => fn () => $request->user()?->esAdministrador() && $request->user()->activo
+                ? [...app(PendientesCompras::class)->contadores(), ...app(PendientesAlmacen::class)->contadores(), ...app(PendientesVentas::class)->contadores()]
+                : null,
         ];
     }
 }

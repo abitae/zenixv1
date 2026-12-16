@@ -2,10 +2,13 @@
 
 namespace App\Providers;
 
+use App\Contracts\EmisorElectronico;
 use App\Models\Compras\Compra;
 use App\Models\Inventario\AjusteInventario;
+use App\Models\Inventario\Recepcion;
 use App\Models\Inventario\Transferencia;
 use App\Models\Ventas\Venta;
+use App\Services\Ventas\Emisores\EmisorSinEnvio;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Date;
@@ -20,7 +23,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Facturación electrónica: sin envío a SUNAT hasta integrar un proveedor
+        $this->app->bind(EmisorElectronico::class, EmisorSinEnvio::class);
     }
 
     /**
@@ -39,6 +43,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Relation::morphMap([
             'compra' => Compra::class,
+            'recepcion' => Recepcion::class,
             'venta' => Venta::class,
             'transferencia' => Transferencia::class,
             'ajuste_inventario' => AjusteInventario::class,

@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
-class ClienteController extends CatalogoController
+class ClienteController extends TerceroController
 {
     use SincronizaHijos;
 
@@ -33,9 +33,8 @@ class ClienteController extends CatalogoController
 
     protected function consulta(Request $request): Builder
     {
-        return Cliente::query()
-            ->with(['vendedor:id,codigo,nombres', 'listaPrecio:id,nombre', 'direcciones'])
-            ->withSum(['ventas as deuda' => fn ($q) => $q->where('estado', 'EMITIDA')], 'saldo');
+        return $this->conImportes(Cliente::query()
+            ->withCount('direcciones')->with(['vendedor:id,codigo,nombres', 'listaPrecio:id,nombre']));
     }
 
     protected function filtrar(Builder $query, Request $request): void
@@ -68,7 +67,7 @@ class ClienteController extends CatalogoController
             'numero_documento' => ['required', 'string', $documento, Rule::unique('clientes')->ignore($registro)],
             'razon_social' => ['required', 'string', 'max:255'],
             'tipo_cliente' => ['required', Rule::in(self::TIPOS)],
-            'autorizacion_digemid' => ['nullable', 'string', 'max:255'],
+            'autorizacion_digemid' => ['required_if:tipo_cliente,FARMACIA,BOTICA', 'nullable', 'string', 'max:255'],
             'direccion_fiscal' => ['nullable', 'string', 'max:255'],
             'ubigeo' => ['nullable', 'digits:6'],
             'telefono' => ['nullable', 'string', 'max:30'],
@@ -81,7 +80,7 @@ class ClienteController extends CatalogoController
             'bloqueado' => ['boolean'],
             'activo' => ['boolean'],
             'direcciones' => ['array'],
-            'direcciones.*.id' => ['nullable', 'integer'],
+            'direcciones.*.id' => ['nullable', 'integer', 'distinct'],
             'direcciones.*.nombre' => ['required', 'string', 'max:100'],
             'direcciones.*.direccion' => ['required', 'string', 'max:255'],
             'direcciones.*.ubigeo' => ['nullable', 'digits:6'],
@@ -115,7 +114,9 @@ class ClienteController extends CatalogoController
     {
         /** @var Cliente $registro */
         $registro->fill(Arr::except($datos, 'direcciones'))->save();
-        $this->sincronizarHijos($registro->direcciones(), $datos['direcciones'] ?? [], ['nombre', 'direccion', 'ubigeo', 'contacto', 'telefono', 'principal']);
+        if (array_key_exists('direcciones', $datos)) {
+            $this->sincronizarHijos($registro->direcciones(), $datos['direcciones'], ['nombre', 'direccion', 'ubigeo', 'contacto', 'telefono', 'principal']);
+        }
 
         return $registro;
     }

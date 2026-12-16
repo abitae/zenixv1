@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-class VendedorController extends CatalogoController
+class VendedorController extends TerceroController
 {
     protected string $modelo = Vendedor::class;
 
@@ -27,12 +27,9 @@ class VendedorController extends CatalogoController
 
     protected function consulta(Request $request): Builder
     {
-        return Vendedor::query()
+        return $this->conImportes(Vendedor::query()
             ->with(['usuario:id,name,email,almacen_defecto_id', 'usuario.almacenDefecto:id,codigo,nombre'])
-            ->withCount('clientes')
-            ->withSum(['ventas as ventas_mes' => fn ($q) => $q->where('estado', 'EMITIDA')
-                ->whereIn('tipo_comprobante', ['FACTURA', 'BOLETA', 'NOTA_VENTA'])
-                ->where('fecha_emision', '>=', now()->startOfMonth())], 'total');
+            ->withCount('clientes'));
     }
 
     protected function filtrar(Builder $query, Request $request): void
@@ -48,7 +45,7 @@ class VendedorController extends CatalogoController
     protected function reglas(Request $request, ?Model $registro): array
     {
         return [
-            'user_id' => ['nullable', 'integer', Rule::exists('users', 'id'), Rule::unique('vendedores')->ignore($registro)],
+            'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('activo', true), Rule::unique('vendedores')->ignore($registro)],
             'codigo' => ['required', 'string', 'max:20', Rule::unique('vendedores')->ignore($registro)],
             'nombres' => ['required', 'string', 'max:255'],
             'numero_documento' => ['nullable', 'string', 'max:15'],

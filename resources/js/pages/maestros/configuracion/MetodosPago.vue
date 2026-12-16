@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
 import { CreditCard, Plus } from '@lucide/vue';
 import MetodoPagoController from '@/actions/App/Http/Controllers/Maestros/MetodoPagoController';
 import {
@@ -43,7 +44,9 @@ defineOptions({
     },
 });
 
-const { filtros, ordenar, irA } = useListado(props.filtros);
+const { filtros, ordenar, irA, hayFiltros, restablecer } = useListado(
+    props.filtros,
+);
 
 const m = useMantenimiento<Metodo, Omit<Metodo, 'id'>>({
     store: MetodoPagoController.store,
@@ -76,10 +79,14 @@ const columnas: Columna[] = [
         :icono="CreditCard"
     >
         <template #acciones>
-            <Button size="sm" @click="m.nuevo()"><Plus /> Nuevo método</Button>
+            <Button v-if="puedeActual('crear')" size="sm" @click="m.nuevo()"
+                ><Plus /> Nuevo método</Button
+            >
         </template>
 
         <BarraFiltros
+            :limpiable="hayFiltros || !!filtros.estado"
+            @limpiar="restablecer"
             v-model:q="filtros.q"
             v-model:estado="filtros.estado"
             placeholder="Buscar método…"
@@ -130,6 +137,8 @@ const columnas: Columna[] = [
                         : 'Nuevo método de pago'
                 "
                 :procesando="form.processing"
+                :cambios="form.isDirty"
+                :errores="form.errors"
                 ancho="sm"
                 @guardar="m.guardar"
             >

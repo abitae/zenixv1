@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
 import { Link } from '@inertiajs/vue3';
 import { Banknote, History, Wallet, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -337,6 +338,7 @@ const columnas: Columna[] = [
                         <X class="size-3.5" /> Quitar selección
                     </button>
                     <button
+                        v-if="puedeActual('pagar_varios')"
                         type="button"
                         class="inline-flex h-7 items-center gap-1 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
                         @click="dialogoMultiple = true"
@@ -356,7 +358,10 @@ const columnas: Columna[] = [
             >
                 <template #cell-sel="{ fila }">
                     <input
-                        v-if="Number(fila.saldo) > 0"
+                        v-if="
+                            puedeActual('pagar_varios') &&
+                            Number(fila.saldo) > 0
+                        "
                         type="checkbox"
                         class="size-4 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-30"
                         :checked="seleccionada(fila)"
@@ -425,9 +430,32 @@ const columnas: Columna[] = [
                     >
                 </template>
                 <template #cell-saldo="{ fila }">
-                    <span class="font-semibold tabular-nums"
+                    <span
+                        :class="{
+                            'text-destructive':
+                                Number(fila.saldo) > 0 &&
+                                (diasParaVencer(fila) ?? 0) < 0,
+                        }"
+                        class="font-semibold tabular-nums"
                         >{{ fila.moneda.simbolo }} {{ num(fila.saldo) }}</span
                     >
+                    <div
+                        v-if="
+                            fila.estado_pago === 'PARCIAL' &&
+                            Number(fila.total) > 0
+                        "
+                        class="text-xs text-muted-foreground tabular-nums"
+                    >
+                        {{
+                            num(
+                                100 *
+                                    (1 -
+                                        Number(fila.saldo) /
+                                            Number(fila.total)),
+                            )
+                        }}
+                        % pagado
+                    </div>
                 </template>
                 <template #cell-estado_pago="{ fila }">
                     <Etiqueta
@@ -440,7 +468,7 @@ const columnas: Columna[] = [
                 </template>
                 <template #acciones="{ fila }">
                     <button
-                        v-if="Number(fila.saldo) > 0"
+                        v-if="puedeActual('pagar') && Number(fila.saldo) > 0"
                         type="button"
                         class="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap hover:bg-accent"
                         @click="abrirPago(fila)"

@@ -3,6 +3,7 @@
 namespace App\Models\Compras;
 
 use App\Models\Inventario\Lote;
+use App\Models\Inventario\RecepcionDetalle;
 use App\Models\Productos\Producto;
 use App\Models\Productos\ProductoPresentacion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Table('compra_detalles')]
 #[Fillable([
-    'compra_id', 'orden_compra_detalle_id', 'producto_id', 'producto_presentacion_id', 'lote_id', 'numero_lote',
+    'compra_id', 'orden_compra_detalle_id', 'recepcion_detalle_id', 'producto_id', 'producto_presentacion_id', 'lote_id', 'numero_lote',
     'fecha_vencimiento', 'cantidad', 'factor', 'cantidad_unidades', 'bonificacion', 'precio_unitario', 'descuento',
     'costo_unitario', 'subtotal',
 ])]
@@ -60,5 +61,10 @@ class CompraDetalle extends Model
     public function lote(): BelongsTo
     {
         return $this->belongsTo(Lote::class);
+    }
+
+    public function recepcionDetalle(): BelongsTo
+    {
+        return $this->belongsTo(RecepcionDetalle::class);
     }
 }

@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
-class ProveedorController extends CatalogoController
+class ProveedorController extends TerceroController
 {
     use SincronizaHijos;
 
@@ -30,10 +30,9 @@ class ProveedorController extends CatalogoController
 
     protected function consulta(Request $request): Builder
     {
-        return Proveedor::query()
-            ->with(['moneda:id,codigo,simbolo', 'contactos'])
-            ->withCount('productos')
-            ->withSum(['compras as deuda' => fn ($q) => $q->where('estado', 'REGISTRADA')], 'saldo');
+        return $this->conImportes(Proveedor::query()
+            ->with(['moneda:id,codigo,simbolo', 'contactoPrincipal'])
+            ->withCount('productos'));
     }
 
     protected function filtrar(Builder $query, Request $request): void
@@ -62,11 +61,11 @@ class ProveedorController extends CatalogoController
             'direccion' => ['nullable', 'string', 'max:255'],
             'telefono' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:255'],
-            'moneda_id' => ['nullable', 'integer', Rule::exists('monedas', 'id')],
+            'moneda_id' => ['nullable', 'integer', Rule::exists('monedas', 'id')->where('activo', true)],
             'dias_credito' => ['required', 'integer', 'min:0', 'max:365'],
             'activo' => ['boolean'],
             'contactos' => ['array'],
-            'contactos.*.id' => ['nullable', 'integer'],
+            'contactos.*.id' => ['nullable', 'integer', 'distinct'],
             'contactos.*.nombre' => ['required', 'string', 'max:255'],
             'contactos.*.cargo' => ['nullable', 'string', 'max:100'],
             'contactos.*.telefono' => ['nullable', 'string', 'max:30'],
@@ -95,7 +94,9 @@ class ProveedorController extends CatalogoController
     {
         /** @var Proveedor $registro */
         $registro->fill(Arr::except($datos, 'contactos'))->save();
-        $this->sincronizarHijos($registro->contactos(), $datos['contactos'] ?? [], ['nombre', 'cargo', 'telefono', 'email', 'principal']);
+        if (array_key_exists('contactos', $datos)) {
+            $this->sincronizarHijos($registro->contactos(), $datos['contactos'], ['nombre', 'cargo', 'telefono', 'email', 'principal']);
+        }
 
         return $registro;
     }

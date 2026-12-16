@@ -2,6 +2,8 @@
 import { Link } from '@inertiajs/vue3';
 import { ChevronRight } from '@lucide/vue';
 import { computed } from 'vue';
+import RecepcionController from '@/actions/App/Http/Controllers/Almacen/RecepcionController';
+import { estadoRecepcion } from '@/components/almacen/recepciones';
 import ComprobanteCompraController from '@/actions/App/Http/Controllers/Compras/ComprobanteCompraController';
 import CuentaPagarController from '@/actions/App/Http/Controllers/Compras/CuentaPagarController';
 import OrdenCompraController from '@/actions/App/Http/Controllers/Compras/OrdenCompraController';
@@ -14,6 +16,12 @@ export type DatosTrazabilidad = {
     requerimiento: { id: number; numero: string; estado: string } | null;
     cotizaciones: { recibidas: number; invitados: number } | null;
     ordenes: { id: number; numero: string; estado: string }[];
+    recepciones: {
+        id: number;
+        numero: string;
+        estado: string;
+        estado_facturacion: string;
+    }[];
     comprobantes: {
         id: number;
         numero: string;
@@ -26,7 +34,10 @@ export type DatosTrazabilidad = {
 const props = defineProps<{
     traza: DatosTrazabilidad;
     /** Documento que se está viendo (se resalta). */
-    actual: { tipo: 'requerimiento' | 'orden' | 'comprobante'; id: number };
+    actual: {
+        tipo: 'requerimiento' | 'orden' | 'recepcion' | 'comprobante';
+        id: number;
+    };
 }>();
 
 type Documento = {
@@ -113,8 +124,28 @@ const pasos = computed(() => {
     });
 
     lista.push({
-        titulo: 'Comprobantes',
+        titulo: 'Recepciones',
         vacio: 'Sin recepciones',
+        docs: (t.recepciones ?? []).map((r) => {
+            const e = estadoRecepcion(r);
+
+            return {
+                clave: `n${r.id}`,
+                numero: r.numero,
+                estado: e.label,
+                tono: e.tono,
+                href: RecepcionController.show(r.id),
+                actual:
+                    props.actual.tipo === 'recepcion' &&
+                    props.actual.id === r.id,
+                anulado: r.estado === 'ANULADA',
+            };
+        }),
+    });
+
+    lista.push({
+        titulo: 'Comprobantes',
+        vacio: 'Sin comprobantes',
         docs: t.comprobantes.map((c) => {
             const e =
                 c.estado === 'ANULADA'

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
 import { Plus, Star, Warehouse } from '@lucide/vue';
 import { computed } from 'vue';
 import AlmacenController from '@/actions/App/Http/Controllers/Maestros/AlmacenController';
@@ -57,7 +58,9 @@ defineOptions({
     },
 });
 
-const { filtros, ordenar, irA } = useListado(props.filtros);
+const { filtros, ordenar, irA, hayFiltros, restablecer } = useListado(
+    props.filtros,
+);
 
 type Form = Omit<
     Sucursal,
@@ -133,12 +136,14 @@ const columnas: Columna[] = [
         :icono="Warehouse"
     >
         <template #acciones>
-            <Button size="sm" @click="m.nuevo()"
+            <Button v-if="puedeActual('crear')" size="sm" @click="m.nuevo()"
                 ><Plus /> Nueva sucursal</Button
             >
         </template>
 
         <BarraFiltros
+            :limpiable="hayFiltros || !!filtros.estado"
+            @limpiar="restablecer"
             v-model:q="filtros.q"
             v-model:estado="filtros.estado"
             placeholder="Buscar por código, nombre o dirección…"
@@ -202,6 +207,8 @@ const columnas: Columna[] = [
                         : 'Nueva sucursal'
                 "
                 :procesando="form.processing"
+                :cambios="form.isDirty"
+                :errores="form.errors"
                 ancho="lg"
                 @guardar="m.guardar"
             >

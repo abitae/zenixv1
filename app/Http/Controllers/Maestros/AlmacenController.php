@@ -63,12 +63,6 @@ class AlmacenController extends CatalogoController
 
     protected function guardar(Model $registro, array $datos, Request $request): Model
     {
-        $registro->fill($datos)->save();
-
-        if ($registro->es_principal) {
-            Almacen::query()->whereKeyNot($registro->id)->update(['es_principal' => false]);
-        }
-
-        return $registro;
+        return $this->guardarPredeterminado($registro, $datos, 'es_principal');
     }
 }

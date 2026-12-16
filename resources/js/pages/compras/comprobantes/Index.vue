@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
 import { Link, router } from '@inertiajs/vue3';
 import { Eye, Plus, Receipt } from '@lucide/vue';
 import { computed } from 'vue';
@@ -154,7 +155,7 @@ const columnas: Columna[] = [
     >
         <template #acciones>
             <BotonExportar />
-            <Button size="sm" as-child>
+            <Button v-if="puedeActual('crear')" size="sm" as-child>
                 <Link :href="ComprobanteCompraController.create()">
                     <Plus /> Registrar comprobante
                 </Link>
@@ -279,7 +280,7 @@ const columnas: Columna[] = [
                     :ampliable="!!(filtros.desde || filtros.hasta)"
                     @ampliar="((filtros.desde = ''), (filtros.hasta = ''))"
                 >
-                    <Button size="sm" as-child>
+                    <Button v-if="puedeActual('crear')" size="sm" as-child>
                         <Link :href="ComprobanteCompraController.create()">
                             <Plus /> Registrar comprobante
                         </Link>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puedeActual, puede } from '@/lib/permisos';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     Ban,
@@ -243,7 +244,7 @@ const eliminarCotizacion = (c: Cotizacion) => {
             </div>
             <div class="flex flex-wrap gap-2">
                 <Button
-                    v-if="r.estado === 'BORRADOR'"
+                    v-if="puedeActual('eliminar') && r.estado === 'BORRADOR'"
                     variant="ghost"
                     size="sm"
                     @click="accion = 'eliminar'"
@@ -251,7 +252,7 @@ const eliminarCotizacion = (c: Cotizacion) => {
                     <Trash2 /> Eliminar
                 </Button>
                 <Button
-                    v-else-if="anulable"
+                    v-else-if="puedeActual('anular') && anulable"
                     variant="ghost"
                     size="sm"
                     class="text-destructive"
@@ -259,27 +260,43 @@ const eliminarCotizacion = (c: Cotizacion) => {
                 >
                     <Ban /> Anular
                 </Button>
-                <Button variant="outline" size="sm" @click="pdfAbierto = true">
+                <Button
+                    v-if="puedeActual('exportar')"
+                    variant="outline"
+                    size="sm"
+                    @click="pdfAbierto = true"
+                >
                     <Printer /> Imprimir
                 </Button>
-                <Button v-if="editable" variant="outline" size="sm" as-child>
+                <Button
+                    v-if="puedeActual('editar') && editable"
+                    variant="outline"
+                    size="sm"
+                    as-child
+                >
                     <Link :href="RequerimientoController.edit(r.id)"
                         ><Pencil /> Editar</Link
                     >
                 </Button>
                 <Button
-                    v-if="r.estado === 'BORRADOR'"
+                    v-if="puedeActual('enviar') && r.estado === 'BORRADOR'"
                     variant="outline"
                     size="sm"
                     @click="accion = 'enviar'"
                 >
                     <Send /> Marcar enviado
                 </Button>
-                <Button v-if="puedeCotizar" size="sm" @click="registrar()"
+                <Button
+                    v-if="puede('compras.cotizaciones.crear') && puedeCotizar"
+                    size="sm"
+                    @click="registrar()"
                     ><Plus /> Registrar cotización</Button
                 >
                 <Button
-                    v-if="puedeGenerarOrdenes"
+                    v-if="
+                        puede('compras.ordenes_compra.generar') &&
+                        puedeGenerarOrdenes
+                    "
                     size="sm"
                     @click="generarAbierto = true"
                 >
@@ -322,7 +339,7 @@ const eliminarCotizacion = (c: Cotizacion) => {
         <ResumenRequerimiento
             v-if="pestana === 'resumen'"
             :requerimiento="r"
-            :puede-cotizar="puedeCotizar"
+            :puede-cotizar="puedeCotizar && puede('compras.cotizaciones.crear')"
             @registrar="registrar"
         />
         <CotizacionesRecibidas

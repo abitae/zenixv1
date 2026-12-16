@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { puedeActual, puede } from '@/lib/permisos';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { Ban, PackageCheck, Printer, ShoppingCart } from '@lucide/vue';
+import { Ban, PackageCheck, Printer, Receipt, ShoppingCart } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import RecepcionController from '@/actions/App/Http/Controllers/Almacen/RecepcionController';
+import { estadoRecepcion } from '@/components/almacen/recepciones';
 import ComprobanteCompraController from '@/actions/App/Http/Controllers/Compras/ComprobanteCompraController';
 import OrdenCompraController from '@/actions/App/Http/Controllers/Compras/OrdenCompraController';
 import RequerimientoController from '@/actions/App/Http/Controllers/Compras/RequerimientoController';
@@ -60,6 +63,17 @@ type Orden = {
         };
         presentacion: { id: number; nombre: string; factor: string };
     }[];
+    recepciones: {
+        id: number;
+        numero: string;
+        fecha: string;
+        guia_remision: string | null;
+        estado: string;
+        estado_facturacion: string;
+        detalles_sum_cantidad: string | null;
+        detalles_sum_cantidad_facturada: string | null;
+        almacen: { id: number; nombre: string };
+    }[];
     compras: {
         id: number;
         tipo_comprobante: string;
@@ -95,6 +109,18 @@ const estado = computed(
 );
 const pendienteDe = (d: Orden['detalles'][number]) =>
     Math.max(0, Number(d.cantidad) - Number(d.cantidad_recibida));
+const facturacion = computed(() =>
+    o.value.recepciones
+        .filter((r) => r.estado === 'REGISTRADA')
+        .reduce(
+            (t, r) => ({
+                recibida: t.recibida + Number(r.detalles_sum_cantidad),
+                facturada:
+                    t.facturada + Number(r.detalles_sum_cantidad_facturada),
+            }),
+            { recibida: 0, facturada: 0 },
+        ),
+);
 const avance = computed(() => {
     const pedido = o.value.detalles.reduce((t, d) => t + Number(d.cantidad), 0);
     const recibido = o.value.detalles.reduce(
@@ -122,6 +148,13 @@ const entregaVencida = computed(
         !!o.value.fecha_entrega &&
         o.value.fecha_entrega.slice(0, 10) <
             new Date().toISOString().slice(0, 10),
+);
+
+/** Hay mercadería recibida que todavía no se factura. */
+const porFacturar = computed(() =>
+    o.value.recepciones.some(
+        (r) => r.estado !== 'ANULADA' && r.estado_facturacion !== 'FACTURADA',
+    ),
 );
 
 const pdfAbierto = ref(false);
@@ -168,11 +201,16 @@ const anular = () =>
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <Button variant="outline" size="sm" @click="pdfAbierto = true">
+                <Button
+                    v-if="puedeActual('exportar')"
+                    variant="outline"
+                    size="sm"
+                    @click="pdfAbierto = true"
+                >
                     <Printer /> Imprimir
                 </Button>
                 <Button
-                    v-if="o.estado !== 'ANULADA'"
+                    v-if="puedeActual('anular') && o.estado !== 'ANULADA'"
                     variant="outline"
                     size="sm"
                     class="text-destructive hover:text-destructive"
@@ -180,13 +218,18 @@ const anular = () =>
                     :title="
                         anulable
                             ? 'Anular orden de compra'
-                            : 'Ya tiene mercadería recibida: anule primero sus comprobantes'
+                            : 'Ya tiene mercadería recibida: anule primero sus recepciones y comprobantes'
                     "
                     @click="confirmando = true"
                 >
                     <Ban /> Anular
                 </Button>
-                <Button v-if="porRecibir" size="sm" as-child>
+                <Button
+                    v-if="puede('compras.comprobantes.crear') && porFacturar"
+                    :variant="porRecibir ? 'outline' : 'default'"
+                    size="sm"
+                    as-child
+                >
                     <Link
                         :href="
                             ComprobanteCompraController.create({
@@ -194,7 +237,22 @@ const anular = () =>
                             })
                         "
                     >
-                        <PackageCheck /> Registrar comprobante
+                        <Receipt /> Registrar comprobante
+                    </Link>
+                </Button>
+                <Button
+                    v-if="puede('almacen.recepciones.crear') && porRecibir"
+                    size="sm"
+                    as-child
+                >
+                    <Link
+                        :href="
+                            RecepcionController.create({
+                                query: { orden: o.id },
+                            })
+                        "
+                    >
+                        <PackageCheck /> Recibir mercadería
                     </Link>
                 </Button>
             </div>
@@ -277,6 +335,23 @@ const anular = () =>
                         >{{ Math.round(avance) }}%</span
                     >
                 </div>
+            </div>
+            <div v-if="facturacion.recibida > 0">
+                <p class="text-xs text-muted-foreground">
+                    Facturación de lo recibido
+                </p>
+                <progress
+                    class="h-2 w-full accent-primary"
+                    aria-label="Facturación de lo recibido"
+                    :max="facturacion.recibida"
+                    :value="facturacion.facturada"
+                />
+                <p class="text-xs tabular-nums">
+                    {{ cant(facturacion.facturada) }} de
+                    {{ cant(facturacion.recibida) }} presentaciones ·
+                    {{ cant(facturacion.recibida - facturacion.facturada) }} por
+                    facturar
+                </p>
             </div>
             <div v-if="o.observacion" class="sm:col-span-2 lg:col-span-4">
                 <p class="text-xs text-muted-foreground">Observación</p>
@@ -400,7 +475,56 @@ const anular = () =>
         <section class="rounded-lg border bg-card shadow-xs">
             <header class="border-b px-4 py-2.5">
                 <h2 class="text-sm font-semibold">
-                    Comprobantes recibidos
+                    Recepciones en almacén
+                    <span class="font-normal text-muted-foreground"
+                        >({{ o.recepciones.length }})</span
+                    >
+                </h2>
+            </header>
+            <table v-if="o.recepciones.length" class="w-full text-sm">
+                <tbody>
+                    <tr
+                        v-for="r in o.recepciones"
+                        :key="r.id"
+                        class="border-t first:border-t-0 hover:bg-muted/30"
+                        :class="{ 'opacity-60': r.estado === 'ANULADA' }"
+                    >
+                        <td class="px-4 py-2">
+                            <Link
+                                :href="RecepcionController.show(r.id)"
+                                class="font-mono text-xs font-medium text-primary hover:underline"
+                                >{{ r.numero }}</Link
+                            >
+                            <span
+                                v-if="r.guia_remision"
+                                class="ml-2 text-xs text-muted-foreground"
+                                >Guía {{ r.guia_remision }}</span
+                            >
+                        </td>
+                        <td class="px-4 py-2 text-xs">{{ fecha(r.fecha) }}</td>
+                        <td class="px-4 py-2 text-xs">
+                            {{ r.almacen.nombre }}
+                        </td>
+                        <td class="px-4 py-2 text-right">
+                            <Etiqueta :tono="estadoRecepcion(r).tono">{{
+                                estadoRecepcion(r).label
+                            }}</Etiqueta>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <p
+                v-else
+                class="px-4 py-6 text-center text-sm text-muted-foreground"
+            >
+                Aún no se recibió mercadería de esta orden.
+            </p>
+        </section>
+
+        <section class="rounded-lg border bg-card shadow-xs">
+            <header class="border-b px-4 py-2.5">
+                <h2 class="text-sm font-semibold">
+                    Comprobantes de compra
                     <span class="font-normal text-muted-foreground"
                         >({{ o.compras.length }})</span
                     >
@@ -459,7 +583,7 @@ const anular = () =>
                 v-else
                 class="px-4 py-6 text-center text-sm text-muted-foreground"
             >
-                Aún no se recibió mercadería de esta orden.
+                Aún no se registraron comprobantes de esta orden.
             </p>
         </section>
     </div>

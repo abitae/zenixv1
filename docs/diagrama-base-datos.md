@@ -1,4 +1,4 @@
-# Zenix — Diagrama de Base de Datos (v2)
+# Zenix — Diagrama de Base de Datos (v2.1)
 
 Sistema de gestión para empresa de compra y venta de productos farmacéuticos.
 Stack: Laravel 13 + Inertia + Vue 3. Motor sugerido: MySQL 8 / PostgreSQL.
@@ -23,20 +23,31 @@ Stack: Laravel 13 + Inertia + Vue 3. Motor sugerido: MySQL 8 / PostgreSQL.
 | 14  | Cliente con una sola dirección; proveedor con un solo contacto                                          | `cliente_direcciones`, `proveedor_contactos`                                                                                                |
 | 15  | Sin condiciones de almacenamiento (cadena de frío)                                                      | `productos.condicion_almacenamiento`, `temperatura_min/max`                                                                                 |
 
+### Actualización v2.1 (16/12/2026)
+
+| Área                    | Cambio                                                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Recepción de mercadería | Nuevas tablas `recepciones` y `recepcion_detalles` (nota de ingreso). El stock de una orden de compra entra al **recibir**, no al facturar                    |
+| Compras                 | `compras.ingresa_stock` (solo la compra directa sin orden mueve stock) y `compra_detalles.recepcion_detalle_id` (qué parte de una recepción factura la línea) |
+| Lotes                   | `motivo_estado`, `estado_actualizado_por`, `estado_actualizado_at` para el control de cuarentena y bloqueo                                                    |
+| Kardex                  | Nuevo tipo `AJUSTE_COSTO` (diferencia de precio entre la orden y la factura, sin cantidades)                                                                  |
+| Seguridad               | `users.rol` y `users.permisos` (JSON) reemplazan el diseño con spatie, que no se implementó                                                                   |
+| Índices                 | `ordenes_compra(fecha, id)` y `recepciones(orden_compra_id, estado, estado_facturacion)`                                                                      |
+
 ## Módulos
 
-| Módulo                   | Tablas                                                                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Configuración            | `empresa`, `configuraciones`, `monedas`, `tipos_cambio`, `series`                                                                                         |
-| Seguridad                | `users`, `roles`, `permissions` (spatie/laravel-permission), `almacen_user`, `activity_log` (spatie/laravel-activitylog)                                  |
-| Maestros de productos    | `categorias`, `laboratorios`, `unidades_medida`, `formas_farmaceuticas`, `productos`, `producto_presentaciones`, `listas_precio`, `lista_precio_detalles` |
-| Almacenes e inventario   | `almacenes`, `lotes`, `stock_lotes`, `kardex`, `transferencias`, `transferencia_detalles`, `ajustes_inventario`, `ajuste_detalles`                        |
-| Terceros                 | `proveedores`, `proveedor_contactos`, `proveedor_productos`, `clientes`, `cliente_direcciones`, `vendedores`                                              |
-| Cotización a proveedores | `solicitudes_cotizacion`, `solicitud_cotizacion_detalles`, `solicitud_cotizacion_proveedores`, `cotizaciones_proveedor`, `cotizacion_proveedor_detalles`  |
-| Compras                  | `ordenes_compra`, `orden_compra_detalles`, `compras`, `compra_detalles`                                                                                   |
-| Ventas                   | `pedidos_venta`, `pedido_venta_detalles`, `ventas`, `venta_detalles`                                                                                      |
-| Tesorería                | `metodos_pago`, `cobros`, `cobro_aplicaciones`, `pagos`, `pago_aplicaciones`                                                                              |
-| Comisiones               | `reglas_comision`, `comisiones`, `liquidaciones_comision`                                                                                                 |
+| Módulo                   | Tablas                                                                                                                                                                  |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Configuración            | `empresa`, `configuraciones`, `monedas`, `tipos_cambio`, `series`                                                                                                       |
+| Seguridad                | `users` (`rol`, `permisos`), `almacen_user`                                                                                                                             |
+| Maestros de productos    | `categorias`, `laboratorios`, `unidades_medida`, `formas_farmaceuticas`, `productos`, `producto_presentaciones`, `listas_precio`, `lista_precio_detalles`               |
+| Almacenes e inventario   | `almacenes`, `lotes`, `stock_lotes`, `kardex`, `recepciones`, `recepcion_detalles`, `transferencias`, `transferencia_detalles`, `ajustes_inventario`, `ajuste_detalles` |
+| Terceros                 | `proveedores`, `proveedor_contactos`, `proveedor_productos`, `clientes`, `cliente_direcciones`, `vendedores`                                                            |
+| Cotización a proveedores | `solicitudes_cotizacion`, `solicitud_cotizacion_detalles`, `solicitud_cotizacion_proveedores`, `cotizaciones_proveedor`, `cotizacion_proveedor_detalles`                |
+| Compras                  | `ordenes_compra`, `orden_compra_detalles`, `compras`, `compra_detalles`                                                                                                 |
+| Ventas                   | `pedidos_venta`, `pedido_venta_detalles`, `ventas`, `venta_detalles`                                                                                                    |
+| Tesorería                | `metodos_pago`, `cobros`, `cobro_aplicaciones`, `pagos`, `pago_aplicaciones`                                                                                            |
+| Comisiones               | `reglas_comision`, `comisiones`, `liquidaciones_comision`                                                                                                               |
 
 ## Convenciones
 
@@ -86,10 +97,15 @@ erDiagram
     cotizaciones_proveedor ||--o{ ordenes_compra : "origina"
     proveedores ||--o{ ordenes_compra : "recibe"
     ordenes_compra ||--|{ orden_compra_detalles : "contiene"
-    ordenes_compra ||--o{ compras : "se recibe en"
+    ordenes_compra ||--o{ recepciones : "se recibe en"
+    almacenes ||--o{ recepciones : "recibe"
+    recepciones ||--|{ recepcion_detalles : "contiene"
+    lotes ||--o{ recepcion_detalles : "ingresa"
+    ordenes_compra ||--o{ compras : "se factura en"
     proveedores ||--o{ compras : "factura"
     compras ||--|{ compra_detalles : "contiene"
-    lotes ||--o{ compra_detalles : "ingresa"
+    recepcion_detalles ||--o{ compra_detalles : "facturada en"
+    lotes ||--o{ compra_detalles : "ingresa (compra directa)"
 
     clientes ||--o{ pedidos_venta : "pide"
     vendedores ||--o{ pedidos_venta : "toma"
@@ -221,34 +237,23 @@ erDiagram
         string avatar
         boolean activo
         bigint almacen_defecto_id FK
+        string rol "administrador, colaborador (por defecto)"
+        json permisos "pantalla.accion: almacen.ajustes.aprobar..."
     }
     almacen_user {
         bigint user_id PK, FK
         bigint almacen_id PK, FK
     }
-    roles {
-        bigint id PK
-        string name "ADMIN, GERENTE, COMPRAS, ALMACEN, VENDEDOR, CAJA"
-    }
-    permissions {
-        bigint id PK
-        string name "ventas.crear, compras.anular..."
-    }
-    activity_log {
-        bigint id PK
-        string log_name
-        string description
-        string subject_type
-        bigint subject_id
-        bigint causer_id FK
-        json properties "antes / después"
-    }
 
     users ||--o{ almacen_user : ""
-    users }o--o{ roles : "model_has_roles"
-    roles }o--o{ permissions : "role_has_permissions"
-    users ||--o{ activity_log : "causa"
 ```
+
+Reglas:
+
+- El administrador tiene acceso completo. El colaborador solo tiene las acciones de `permisos`; cada acción incluye la lectura de su pantalla.
+- El catálogo de acciones por pantalla está en `config/maestros.php`; el middleware `AccesoMaestros` traduce el nombre de la ruta (`modulo.pantalla.metodo`) a un permiso. Se mantiene sincronizado con `resources/js/lib/permisos.ts`.
+- `rol` y `permisos` no son asignables en masa; solo los cambia otro administrador en Configuración › Usuarios y permisos. El primer administrador se designa con `php artisan zenix:administrador <correo>`.
+- Los cambios de permisos se registran en el log de la aplicación. No hay tabla de auditoría (`activity_log` quedó fuera de esta versión).
 
 ---
 
@@ -372,6 +377,9 @@ erDiagram
         date fecha_vencimiento
         string estado "CUARENTENA, LIBERADO, BLOQUEADO, VENCIDO"
         bigint proveedor_id FK "primer ingreso"
+        string motivo_estado "motivo de cuarentena o bloqueo"
+        bigint estado_actualizado_por FK "users"
+        datetime estado_actualizado_at
     }
     stock_lotes {
         bigint id PK
@@ -388,8 +396,8 @@ erDiagram
         bigint almacen_id FK
         bigint producto_id FK
         bigint lote_id FK
-        string tipo_movimiento "INVENTARIO_INICIAL, COMPRA, VENTA, DEVOLUCION_CLIENTE, DEVOLUCION_PROVEEDOR, TRANSF_SALIDA, TRANSF_ENTRADA, AJUSTE_ENTRADA, AJUSTE_SALIDA, ANULACION"
-        string documento_type "morph: compras, ventas, transferencias..."
+        string tipo_movimiento "INVENTARIO_INICIAL, COMPRA, VENTA, DEVOLUCION_CLIENTE, DEVOLUCION_PROVEEDOR, TRANSF_SALIDA, TRANSF_ENTRADA, AJUSTE_ENTRADA, AJUSTE_SALIDA, AJUSTE_COSTO, ANULACION"
+        string documento_type "morph: compra, recepcion, venta, transferencia, ajuste_inventario"
         bigint documento_id
         string documento_ref "F001-000123"
         decimal cantidad_entrada
@@ -402,6 +410,34 @@ erDiagram
         decimal saldo_valorizado
         bigint user_id FK
         string observacion
+    }
+    recepciones {
+        bigint id PK
+        bigint serie_id FK "NOTA_INGRESO (NI01, global)"
+        string numero UK
+        date fecha
+        bigint orden_compra_id FK
+        bigint proveedor_id FK
+        bigint almacen_id FK
+        string guia_remision
+        string estado "REGISTRADA, ANULADA"
+        string estado_facturacion "PENDIENTE, PARCIAL, FACTURADA"
+        bigint user_id FK
+        string observacion
+    }
+    recepcion_detalles {
+        bigint id PK
+        bigint recepcion_id FK
+        bigint orden_compra_detalle_id FK
+        bigint producto_id FK
+        bigint producto_presentacion_id FK
+        bigint lote_id FK
+        decimal cantidad "en la presentación"
+        decimal bonificacion
+        decimal factor
+        decimal cantidad_unidades "(cantidad + bonificación) × factor"
+        decimal costo_unitario "precio de la OC por unidad mínima, en moneda base"
+        decimal cantidad_facturada "en la presentación"
     }
     transferencias {
         bigint id PK
@@ -429,7 +465,7 @@ erDiagram
         string numero UK
         datetime fecha
         bigint almacen_id FK
-        string motivo "INVENTARIO_FISICO, MERMA, VENCIDO, ROTURA, MUESTRA_MEDICA, OTRO"
+        string motivo "INVENTARIO_INICIAL, INVENTARIO_FISICO, MERMA, VENCIDO, ROTURA, MUESTRA_MEDICA, OTRO"
         string estado "BORRADOR, APROBADO, ANULADO"
         bigint user_id FK
         bigint aprobado_por FK "users"
@@ -449,6 +485,9 @@ erDiagram
     lotes ||--o{ stock_lotes : ""
     almacenes ||--o{ kardex : ""
     lotes ||--o{ kardex : ""
+    almacenes ||--o{ recepciones : ""
+    recepciones ||--|{ recepcion_detalles : ""
+    lotes ||--o{ recepcion_detalles : ""
     almacenes ||--o{ transferencias : "origen"
     almacenes ||--o{ transferencias : "destino"
     transferencias ||--|{ transferencia_detalles : ""
@@ -462,7 +501,11 @@ Reglas:
 
 - `UNIQUE(producto_id, numero_lote)` en `lotes`; `UNIQUE(almacen_id, lote_id)` en `stock_lotes`.
 - Stock disponible para vender = `cantidad - cantidad_reservada`, solo lotes `LIBERADO` y no vencidos, en almacenes con `permite_venta`.
-- Una tarea programada diaria (`schedule`) marca como `VENCIDO` los lotes con `fecha_vencimiento < hoy`.
+- Una tarea programada diaria (`inventario:marcar-vencidos`, 00:10) marca como `VENCIDO` los lotes con `fecha_vencimiento < hoy`.
+- **Recepción**: la nota de ingreso registra lo que llegó de una orden de compra; cada línea crea u obtiene el lote (los lotes nuevos entran `LIBERADO`), suma a `stock_lotes` e inserta `COMPRA` en el kardex al precio de la OC. Actualiza `orden_compra_detalles.cantidad_recibida`. No se anula si ya tiene algo facturado.
+- **Transferencias**: `BORRADOR → EN_TRANSITO` (sale del origen, `TRANSF_SALIDA`) `→ RECIBIDA` (entra al destino, `TRANSF_ENTRADA`, al costo de salida). Si llega menos, la diferencia queda en `cantidad - cantidad_recibida`. Solo se transfieren lotes liberados, vigentes y con stock libre.
+- **Ajustes**: se registran en `BORRADOR` y mueven stock al aprobarlos, siempre por un usuario distinto de quien los registró. Un ajuste aprobado no se anula: se corrige con otro.
+- Los niveles `productos.stock_minimo` y `stock_maximo` se evalúan **por almacén**.
 
 ---
 
@@ -699,12 +742,14 @@ erDiagram
         decimal saldo "pendiente de pago"
         string estado "REGISTRADA, ANULADA"
         string estado_pago "PENDIENTE, PARCIAL, PAGADO"
+        boolean ingresa_stock "true solo en compra directa sin orden"
         bigint user_id FK
     }
     compra_detalles {
         bigint id PK
         bigint compra_id FK
-        bigint orden_compra_detalle_id FK "nullable"
+        bigint orden_compra_detalle_id FK "nullable (compras anteriores a la recepción)"
+        bigint recepcion_detalle_id FK "nullable: línea de la nota de ingreso que se factura"
         bigint producto_id FK
         bigint producto_presentacion_id FK
         bigint lote_id FK
@@ -724,13 +769,16 @@ erDiagram
     ordenes_compra ||--o{ compras : ""
     compras ||--|{ compra_detalles : ""
     compras ||--o{ compras : "nota de crédito/débito"
-    orden_compra_detalles ||--o{ compra_detalles : "recepción"
+    orden_compra_detalles ||--o{ recepcion_detalles : "recepción"
+    recepcion_detalles ||--o{ compra_detalles : "facturación"
 ```
 
 Reglas:
 
 - `UNIQUE(proveedor_id, tipo_comprobante, serie, numero)` en `compras`.
-- Al registrar la compra: se crea/obtiene el `lote`, se incrementa `stock_lotes`, se inserta `COMPRA` en `kardex`, se actualiza `orden_compra_detalles.cantidad_recibida` y `proveedor_productos.ultimo_precio`.
+- **Con orden de compra**: solo se factura lo que el almacén ya recibió (`recepcion_detalle_id` obligatorio). La factura no mueve stock: suma `recepcion_detalles.cantidad_facturada`, actualiza `recepciones.estado_facturacion` y, si el precio difiere del de la OC, inserta `AJUSTE_COSTO` en el kardex.
+- **Compra directa** (sin orden, `ingresa_stock = true`): se crea/obtiene el `lote`, se incrementa `stock_lotes` y se inserta `COMPRA` en el kardex.
+- En ambos casos se actualiza `proveedor_productos.ultimo_precio`. Anular revierte el ajuste de costo y libera lo facturado, o retira el stock si la compra lo ingresó.
 - Una `NOTA_CREDITO` con detalle de productos genera `DEVOLUCION_PROVEEDOR` en el kardex.
 
 ---
@@ -967,6 +1015,8 @@ Reglas:
 | `lotes`                   | `UNIQUE(producto_id, numero_lote)`, índice `(fecha_vencimiento, estado)`                       |
 | `stock_lotes`             | `UNIQUE(almacen_id, lote_id)`, `CHECK(cantidad >= 0)`, `CHECK(cantidad_reservada <= cantidad)` |
 | `kardex`                  | índice `(producto_id, almacen_id, fecha, id)`, índice `(documento_type, documento_id)`         |
+| `ordenes_compra`          | índice `(fecha, id)`                                                                           |
+| `recepciones`             | `UNIQUE(numero)`, índice `(orden_compra_id, estado, estado_facturacion)`                       |
 | `ventas`                  | `UNIQUE(tipo_comprobante, serie, numero)`, índice `(cliente_id, estado_pago)`                  |
 | `compras`                 | `UNIQUE(proveedor_id, tipo_comprobante, serie, numero)`                                        |
 | `cotizaciones_proveedor`  | `UNIQUE(solicitud_id, proveedor_id)`                                                           |
@@ -980,5 +1030,5 @@ Reglas:
 - **Costeo**: costo promedio ponderado por producto-almacén (configurable en `empresa.metodo_costeo`); `venta_detalles.costo_unitario` congela el costo al momento de la venta para calcular utilidad y comisiones.
 - **Datos de empresa en documentos**: los PDF (A4 y ticket 80 mm) toman logo, RUC, dirección, pie y cuentas bancarias de `empresa`. Al emitir un comprobante no se copian esos datos; si se requiere inmutabilidad legal, se guarda el PDF generado.
 - **Alertas** (dashboard): stock bajo `stock_minimo`, lotes que vencen en `empresa.dias_alerta_vencimiento`, registros sanitarios por vencer, facturas por cobrar/pagar vencidas, tipo de cambio del día no registrado.
-- **Auditoría**: `activity_log` en maestros sensibles (precios, productos, clientes, configuración de empresa).
+- **Auditoría**: los cambios de permisos se registran en el log de la aplicación. Una tabla `activity_log` para maestros sensibles queda para una versión posterior.
 - **Fuera de alcance de esta versión**: facturación electrónica SUNAT (envío XML/CDR — se dejan listos `series.es_electronico`, `motivo_nota` y `tipo_afectacion_igv`), guías de remisión, caja chica, contabilidad.

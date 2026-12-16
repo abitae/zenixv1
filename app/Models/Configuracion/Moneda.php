@@ -23,6 +23,6 @@ class Moneda extends Model
 
     public static function base(): ?self
     {
-        return static::query()->where('es_base', true)->first();
+        return static::query()->where('es_base', true)->where('activo', true)->first();
     }
 }

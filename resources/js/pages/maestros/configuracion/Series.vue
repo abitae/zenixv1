@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
 import { Hash, Plus } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import SerieController from '@/actions/App/Http/Controllers/Maestros/SerieController';
 import {
     AccionesFila,
@@ -53,7 +54,9 @@ defineOptions({
     },
 });
 
-const { filtros, ordenar, irA } = useListado(props.filtros);
+const { filtros, ordenar, irA, hayFiltros, restablecer } = useListado(
+    props.filtros,
+);
 
 type Form = Omit<Serie, 'id' | 'almacen'>;
 const m = useMantenimiento<Serie, Form>({
@@ -78,6 +81,18 @@ const m = useMantenimiento<Serie, Form>({
     }),
 });
 const { form } = m;
+const global = computed(() =>
+    ['NOTA_INGRESO', 'ORDEN_COMPRA', 'SOLICITUD_COTIZACION', 'PAGO'].includes(
+        form.tipo_documento,
+    ),
+);
+const numerada = computed(() => Number(m.editando.value?.correlativo) > 0);
+watch(
+    () => form.tipo_documento,
+    () => {
+        if (global.value) form.almacen_id = null;
+    },
+);
 
 const nombreTipo = computed(() =>
     Object.fromEntries(props.tipos.map((t) => [t.value, t.label])),
@@ -99,7 +114,7 @@ const filtroTipo = computed(() => [
 ]);
 
 const siguiente = (s: { serie: string; correlativo: number }) =>
-    `${s.serie}-${String(Number(s.correlativo) + 1).padStart(8, '0')}`;
+    `${s.serie}-${String(Number(s.correlativo) + 1).padStart(6, '0')}`;
 
 const columnas: Columna[] = [
     { key: 'tipo_documento', label: 'Documento', sortable: true },
@@ -124,10 +139,14 @@ const columnas: Columna[] = [
         :icono="Hash"
     >
         <template #acciones>
-            <Button size="sm" @click="m.nuevo()"><Plus /> Nueva serie</Button>
+            <Button v-if="puedeActual('crear')" size="sm" @click="m.nuevo()"
+                ><Plus /> Nueva serie</Button
+            >
         </template>
 
         <BarraFiltros
+            :limpiable="hayFiltros || !!filtros.estado"
+            @limpiar="restablecer"
             v-model:q="filtros.q"
             v-model:estado="filtros.estado"
             placeholder="Buscar serie…"
@@ -200,6 +219,8 @@ const columnas: Columna[] = [
                         : 'Nueva serie'
                 "
                 :procesando="form.processing"
+                :cambios="form.isDirty"
+                :errores="form.errors"
                 @guardar="m.guardar"
             >
                 <div class="grid grid-cols-4 gap-3">
@@ -211,6 +232,7 @@ const columnas: Columna[] = [
                     >
                         <CampoSelect
                             v-model="form.tipo_documento"
+                            :disabled="numerada"
                             :opciones="tipos"
                         />
                     </Campo>
@@ -222,6 +244,7 @@ const columnas: Columna[] = [
                     >
                         <CampoSelect
                             v-model="form.almacen_id"
+                            :disabled="global || numerada"
                             :opciones="opcionesAlmacen"
                             vacio="— Global (empresa) —"
                         />
@@ -234,6 +257,7 @@ const columnas: Columna[] = [
                     >
                         <Input
                             v-model="form.serie"
+                            :readonly="numerada"
                             v-focus
                             maxlength="10"
                             class="font-mono uppercase"
@@ -242,6 +266,7 @@ const columnas: Columna[] = [
                     </Campo>
                     <Campo
                         label="Último correlativo"
+                        ayuda="No puede retroceder."
                         requerido
                         :error="form.errors.correlativo"
                         class="col-span-2"
@@ -249,7 +274,7 @@ const columnas: Columna[] = [
                         <Input
                             v-model.number="form.correlativo"
                             type="number"
-                            min="0"
+                            :min="m.editando.value?.correlativo ?? 0"
                             class="text-right tabular-nums"
                         />
                     </Campo>

@@ -5,11 +5,12 @@ namespace App\Services\Compras;
 use App\Models\Compras\Compra;
 use App\Models\Compras\OrdenCompra;
 use App\Models\Cotizaciones\SolicitudCotizacion;
+use App\Models\Inventario\Recepcion;
 use App\Models\Tesoreria\Pago;
 use Illuminate\Support\Collection;
 
 /**
- * Cadena de documentos de una compra: Requerimiento → Cotizaciones → Órdenes → Comprobantes → Pagos.
+ * Cadena de documentos de una compra: Requerimiento → Cotizaciones → Órdenes → Recepciones → Comprobantes → Pagos.
  * Se arma desde el documento raíz (el requerimiento si existe) para mostrar el ciclo completo.
  */
 class TrazabilidadCompras
@@ -52,6 +53,7 @@ class TrazabilidadCompras
             'requerimiento' => null,
             'cotizaciones' => null,
             'ordenes' => [],
+            'recepciones' => [],
             ...$this->desdeComprobantes(collect([$compra])),
         ];
     }
@@ -67,8 +69,15 @@ class TrazabilidadCompras
             ->orderBy('fecha_emision')
             ->get(['id', 'serie', 'numero', 'estado', 'estado_pago']);
 
+        $recepciones = Recepcion::query()
+            ->whereIn('orden_compra_id', $ordenes->pluck('id'))
+            ->orderBy('fecha')
+            ->orderBy('id')
+            ->get(['id', 'numero', 'estado', 'estado_facturacion']);
+
         return [
             'ordenes' => $ordenes->map(fn (OrdenCompra $o) => $o->only(['id', 'numero', 'estado']))->values()->all(),
+            'recepciones' => $recepciones->map(fn (Recepcion $r) => $r->only(['id', 'numero', 'estado', 'estado_facturacion']))->values()->all(),
             ...$this->desdeComprobantes($compras),
         ];
     }

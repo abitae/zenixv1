@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
 import { router, useForm } from '@inertiajs/vue3';
 import {
     Award,
@@ -26,23 +27,32 @@ import type {
 
 const props = defineProps<{ requerimiento: Requerimiento }>();
 
-const editable = computed(() => props.requerimiento.estado === 'EN_EVALUACION');
+const editable = computed(
+    () =>
+        puedeActual('adjudicar') &&
+        props.requerimiento.estado === 'EN_EVALUACION',
+);
 const adjudicado = computed(() => props.requerimiento.estado === 'ADJUDICADA');
 const cotizaciones = computed(() => props.requerimiento.cotizaciones);
 const items = computed(() => props.requerimiento.detalles);
 
 /* ------------------------------------------------ Índices */
 
-const ofertaDe = (
-    cotizacion: Cotizacion,
-    item: ItemRequerimiento,
-): Oferta | undefined =>
-    cotizacion.detalles.find(
-        (d) =>
-            d.solicitud_detalle_id === item.id &&
-            d.disponible &&
-            d.precio_efectivo !== null,
-    );
+const porProveedor = computed(
+    () =>
+        new Map(
+            cotizaciones.value.map((c) => [
+                c.id,
+                new Map(c.detalles.map((o) => [o.solicitud_detalle_id, o])),
+            ]),
+        ),
+);
+const ofertaDe = (c: Cotizacion, item: ItemRequerimiento) => {
+    const oferta = porProveedor.value.get(c.id)?.get(item.id);
+    return oferta?.disponible && oferta.precio_efectivo !== null
+        ? oferta
+        : undefined;
+};
 
 const cotizacionDeOferta = computed(() => {
     const mapa = new Map<number, Cotizacion>();
@@ -53,21 +63,31 @@ const cotizacionDeOferta = computed(() => {
     return mapa;
 });
 
+const comparacion = computed(
+    () =>
+        new Map(
+            items.value.map((item) => {
+                const ofertas = cotizaciones.value
+                    .map((c) => ofertaDe(c, item))
+                    .filter((o): o is Oferta => !!o);
+                const precios = ofertas.map((o) => Number(o.precio_efectivo));
+                return [
+                    item.id,
+                    {
+                        ofertas,
+                        min: precios.length ? Math.min(...precios) : null,
+                        max: precios.length ? Math.max(...precios) : null,
+                    },
+                ];
+            }),
+        ),
+);
 const ofertasDe = (item: ItemRequerimiento) =>
-    cotizaciones.value
-        .map((c) => ofertaDe(c, item))
-        .filter((o): o is Oferta => !!o);
-
-const minimoDe = (item: ItemRequerimiento) => {
-    const valores = ofertasDe(item).map((o) => Number(o.precio_efectivo));
-
-    return valores.length ? Math.min(...valores) : null;
-};
-const maximoDe = (item: ItemRequerimiento) => {
-    const valores = ofertasDe(item).map((o) => Number(o.precio_efectivo));
-
-    return valores.length ? Math.max(...valores) : null;
-};
+    comparacion.value.get(item.id)?.ofertas ?? [];
+const minimoDe = (item: ItemRequerimiento) =>
+    comparacion.value.get(item.id)?.min ?? null;
+const maximoDe = (item: ItemRequerimiento) =>
+    comparacion.value.get(item.id)?.max ?? null;
 const esMejor = (item: ItemRequerimiento, oferta: Oferta) =>
     Number(oferta.precio_efectivo) <= (minimoDe(item) ?? Infinity) + 1e-6;
 
@@ -97,7 +117,7 @@ const elegir = (item: ItemRequerimiento, oferta: Oferta) => {
 
 const elegirMejores = () =>
     items.value.forEach((item) => {
-        const mejor = ofertasDe(item).sort(
+        const mejor = [...ofertasDe(item)].sort(
             (a, b) => Number(a.precio_efectivo) - Number(b.precio_efectivo),
         )[0];
         seleccion[item.id] = { oferta: mejor?.id ?? null, motivo: '' };
@@ -293,7 +313,11 @@ const reabrir = () =>
                         </Button>
                     </template>
                     <Button
-                        v-else-if="adjudicado && !requerimiento.ordenes_count"
+                        v-else-if="
+                            puedeActual('reabrir') &&
+                            adjudicado &&
+                            !requerimiento.ordenes_count
+                        "
                         type="button"
                         variant="outline"
                         size="sm"
@@ -305,9 +329,11 @@ const reabrir = () =>
             </div>
 
             <!-- Matriz -->
-            <div class="overflow-x-auto rounded-lg border bg-card shadow-xs">
+            <div
+                class="max-h-[65vh] overflow-auto rounded-lg border bg-card shadow-xs"
+            >
                 <table class="w-full border-collapse text-sm">
-                    <thead>
+                    <thead class="sticky top-0 z-20 bg-muted">
                         <tr class="bg-muted/50 align-bottom">
                             <th
                                 class="sticky left-0 z-10 min-w-64 border-r bg-muted px-3 py-2 text-left text-[11px] font-semibold text-muted-foreground uppercase"
@@ -505,7 +531,12 @@ const reabrir = () =>
                                         v-else
                                         class="px-2 py-3 text-center text-xs text-muted-foreground"
                                     >
-                                        No cotiza
+                                        {{
+                                            porProveedor.get(c.id)?.get(item.id)
+                                                ?.disponible === false
+                                                ? 'Sin disponibilidad'
+                                                : 'No cotiza'
+                                        }}
                                     </div>
                                 </template>
                             </td>

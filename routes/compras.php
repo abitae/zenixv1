@@ -5,6 +5,8 @@ use App\Http\Controllers\Compras\CotizacionCompraController;
 use App\Http\Controllers\Compras\CuentaPagarController;
 use App\Http\Controllers\Compras\OrdenCompraController;
 use App\Http\Controllers\Compras\RequerimientoController;
+use App\Http\Controllers\Compras\SelectorCompraController;
+use App\Http\Middleware\AccesoMaestros;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -13,7 +15,7 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'verified'])->prefix('compras')->name('compras.')->group(function () {
+Route::middleware(['auth', 'verified', AccesoMaestros::class])->prefix('compras')->name('compras.')->group(function () {
     Route::get('requerimientos/productos', [RequerimientoController::class, 'productos'])->name('requerimientos.productos');
     Route::get('requerimientos/proveedores-sugeridos', [RequerimientoController::class, 'proveedoresSugeridos'])->name('requerimientos.proveedores_sugeridos');
 
@@ -44,6 +46,8 @@ Route::middleware(['auth', 'verified'])->prefix('compras')->name('compras.')->gr
 
     Route::get('comprobantes/lotes', [ComprobanteCompraController::class, 'lotes'])->name('comprobantes.lotes');
     Route::get('comprobantes/existe', [ComprobanteCompraController::class, 'existe'])->name('comprobantes.existe');
+    Route::get('comprobantes/ordenes', [SelectorCompraController::class, 'facturar'])->name('comprobantes.ordenes');
+    Route::get('comprobantes/proveedores', [SelectorCompraController::class, 'proveedores'])->name('comprobantes.proveedores');
     Route::resource('comprobantes', ComprobanteCompraController::class)
         ->only(['index', 'create', 'store', 'show'])
         ->parameters(['comprobantes' => 'comprobante'])

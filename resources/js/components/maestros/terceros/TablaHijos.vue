@@ -36,6 +36,12 @@ const mensajes = computed(() =>
             ([clave, msg]) => `Fila ${Number(clave.split('.')[1]) + 1}: ${msg}`,
         ),
 );
+function quitar(i: number) {
+    const principal = filas.value[i].principal;
+    filas.value.splice(i, 1);
+    if (principal && filas.value.length)
+        Object.assign(filas.value[0], { principal: true });
+}
 </script>
 
 <template>
@@ -44,7 +50,7 @@ const mensajes = computed(() =>
             <p
                 class="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
             >
-                {{ titulo }}
+                {{ titulo }} ({{ filas.length }})
             </p>
             <Button
                 type="button"
@@ -96,7 +102,7 @@ const mensajes = computed(() =>
                                 type="button"
                                 class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                                 aria-label="Quitar fila"
-                                @click="filas.splice(i, 1)"
+                                @click="quitar(i)"
                             >
                                 <Trash2 class="size-3.5" />
                             </button>

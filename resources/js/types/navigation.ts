@@ -16,4 +16,6 @@ export type NavItem = {
     badge?: number | null;
     /** Texto de ayuda del contador. */
     badgeTitulo?: string;
+    /** Otras rutas en las que el menú también se considera activo (p. ej. las pestañas de una misma sección). */
+    activoEn?: NonNullable<InertiaLinkProps['href']>[];
 };

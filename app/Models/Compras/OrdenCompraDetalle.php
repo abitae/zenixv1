@@ -3,6 +3,7 @@
 namespace App\Models\Compras;
 
 use App\Models\Cotizaciones\CotizacionProveedorDetalle;
+use App\Models\Inventario\RecepcionDetalle;
 use App\Models\Productos\Producto;
 use App\Models\Productos\ProductoPresentacion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -51,9 +52,16 @@ class OrdenCompraDetalle extends Model
         return $this->belongsTo(CotizacionProveedorDetalle::class, 'cotizacion_detalle_id');
     }
 
-    public function recepciones(): HasMany
+    /** Líneas de comprobantes de compra (incluye las compras antiguas que recibían directamente). */
+    public function lineasCompra(): HasMany
     {
         return $this->hasMany(CompraDetalle::class);
+    }
+
+    /** Líneas de notas de ingreso que recibieron esta línea. */
+    public function recepciones(): HasMany
+    {
+        return $this->hasMany(RecepcionDetalle::class);
     }
 
     protected function cantidadPendiente(): Attribute

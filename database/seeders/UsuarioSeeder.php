@@ -32,6 +32,7 @@ class UsuarioSeeder extends Seeder
             return DB::table('users')->insertGetId([
                 'name' => $nombre,
                 'email' => $email,
+                'rol' => $email === 'admin@zenix.test' ? 'administrador' : 'colaborador',
                 'email_verified_at' => now(),
                 'password' => $password,
                 'remember_token' => Str::random(10),

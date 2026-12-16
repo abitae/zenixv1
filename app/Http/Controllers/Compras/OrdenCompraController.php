@@ -133,6 +133,8 @@ class OrdenCompraController extends Controller
             'detalles.producto.laboratorio:id,nombre',
             'detalles.presentacion:id,nombre,factor',
             'compras' => fn ($q) => $q->orderBy('fecha_emision'),
+            'recepciones' => fn ($q) => $q->withSum('detalles', 'cantidad')->withSum('detalles', 'cantidad_facturada')->orderBy('fecha')->orderBy('id'),
+            'recepciones.almacen:id,nombre',
         ]);
 
         return Inertia::render('compras/ordenes/Detalle', [

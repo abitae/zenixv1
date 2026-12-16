@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { avanzarLinea } from '@/composables/useTecladoDocumento';
 import { Lock, PackageSearch, Trash2, TriangleAlert } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RequerimientoController from '@/actions/App/Http/Controllers/Compras/RequerimientoController';
@@ -126,7 +127,7 @@ const opcionesPresentacion = (i: number) =>
 
             <div
                 v-if="form.items.length"
-                class="overflow-x-auto rounded-md border"
+                class="max-h-[55vh] overflow-auto rounded-md border [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10 [&_thead]:bg-muted"
             >
                 <table class="w-full min-w-[760px] text-sm">
                     <thead
@@ -152,7 +153,7 @@ const opcionesPresentacion = (i: number) =>
                             <th class="w-9" />
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody @keydown.enter="avanzarLinea">
                         <tr
                             v-for="(item, i) in form.items"
                             :key="item.producto_id"

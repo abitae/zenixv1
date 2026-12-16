@@ -73,7 +73,7 @@ class OrdenCompraService
             $recibida = $orden->compras()->where('estado', '!=', 'ANULADA')->exists()
                 || $orden->detalles()->where('cantidad_recibida', '>', 0)->exists();
             if ($recibida) {
-                throw ValidationException::withMessages(['estado' => 'La orden ya tiene mercadería recibida; anule primero sus comprobantes.']);
+                throw ValidationException::withMessages(['estado' => 'La orden ya tiene mercadería recibida; anule primero sus recepciones y comprobantes.']);
             }
 
             $orden->update([

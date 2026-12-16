@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { puedeActual } from '@/lib/permisos';
 import { Coins, Plus } from '@lucide/vue';
 import MonedaController from '@/actions/App/Http/Controllers/Maestros/MonedaController';
 import {
@@ -43,7 +44,9 @@ defineOptions({
     },
 });
 
-const { filtros, ordenar, irA } = useListado(props.filtros);
+const { filtros, ordenar, irA, hayFiltros, restablecer } = useListado(
+    props.filtros,
+);
 
 type Form = Omit<Moneda, 'id'>;
 const m = useMantenimiento<Moneda, Form>({
@@ -82,10 +85,14 @@ const columnas: Columna[] = [
         :icono="Coins"
     >
         <template #acciones>
-            <Button size="sm" @click="m.nuevo()"><Plus /> Nueva moneda</Button>
+            <Button v-if="puedeActual('crear')" size="sm" @click="m.nuevo()"
+                ><Plus /> Nueva moneda</Button
+            >
         </template>
 
         <BarraFiltros
+            :limpiable="hayFiltros || !!filtros.estado"
+            @limpiar="restablecer"
             v-model:q="filtros.q"
             v-model:estado="filtros.estado"
             placeholder="Buscar moneda…"
@@ -135,6 +142,8 @@ const columnas: Columna[] = [
                 v-model:abierto="m.abierto.value"
                 :titulo="m.editando.value ? 'Editar moneda' : 'Nueva moneda'"
                 :procesando="form.processing"
+                :cambios="form.isDirty"
+                :errores="form.errors"
                 ancho="sm"
                 @guardar="m.guardar"
             >

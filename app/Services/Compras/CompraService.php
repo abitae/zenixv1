@@ -6,17 +6,21 @@ use App\Models\Compras\Compra;
 use App\Models\Compras\OrdenCompra;
 use App\Models\Compras\OrdenCompraDetalle;
 use App\Models\Configuracion\Empresa;
-use App\Models\Inventario\Lote;
+use App\Models\Inventario\RecepcionDetalle;
 use App\Models\Productos\ProductoPresentacion;
 use App\Models\User;
 use App\Services\Inventario\MovimientoInventario;
+use App\Services\Inventario\RecepcionService;
+use App\Services\Inventario\RegistroLotes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Comprobantes de compra: al registrarlos ingresa la mercadería al almacén (por lote), se actualiza
- * lo recibido de la orden de compra y nace la cuenta por pagar (saldo = total).
+ * Comprobantes de compra y cuenta por pagar (saldo = total).
+ * - Con orden de compra: factura lo que el almacén ya recibió (notas de ingreso). No mueve stock; si el precio
+ *   facturado difiere del de la orden, ajusta el costo del inventario.
+ * - Sin orden de compra (compra directa): ingresa la mercadería al almacén por lote.
  */
 class CompraService
 {
@@ -29,7 +33,10 @@ class CompraService
     /** Estados de la orden de compra que aún esperan mercadería. */
     public const ORDENES_PENDIENTES = ['APROBADA', 'PARCIAL'];
 
-    public function __construct(private MovimientoInventario $inventario) {}
+    public function __construct(
+        private MovimientoInventario $inventario,
+        private RegistroLotes $lotes,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $datos  Datos validados por ComprobanteCompraController.
@@ -40,8 +47,8 @@ class CompraService
             $orden = null;
             if (! empty($datos['orden_compra_id'])) {
                 $orden = OrdenCompra::query()->lockForUpdate()->findOrFail($datos['orden_compra_id']);
-                if (! in_array($orden->estado, self::ORDENES_PENDIENTES, true)) {
-                    throw ValidationException::withMessages(['orden_compra_id' => "La orden {$orden->numero} no tiene mercadería pendiente de recibir."]);
+                if ($orden->estado === 'ANULADA') {
+                    throw ValidationException::withMessages(['orden_compra_id' => "La orden {$orden->numero} está anulada."]);
                 }
                 if ($orden->proveedor_id !== (int) $datos['proveedor_id']) {
                     throw ValidationException::withMessages(['proveedor_id' => 'El proveedor no coincide con el de la orden de compra.']);
@@ -66,7 +73,7 @@ class CompraService
                 : 0.0;
 
             // Importes por línea y totales
-            $lineas = collect($datos['items'])->map(function (array $item) {
+            $lineas = collect($datos['items'])->values()->map(function (array $item) {
                 $bruto = (float) $item['cantidad'] * (float) $item['precio_unitario'];
                 $descuento = round((float) ($item['descuento'] ?? 0), 2);
 
@@ -85,6 +92,7 @@ class CompraService
                 'proveedor_id' => $datos['proveedor_id'],
                 'almacen_id' => $datos['almacen_id'],
                 'orden_compra_id' => $orden?->id,
+                'ingresa_stock' => ! $orden,
                 'tipo_comprobante' => $datos['tipo_comprobante'],
                 'serie' => $serie,
                 'numero' => $numero,
@@ -101,67 +109,16 @@ class CompraService
                 'user_id' => $usuario->id,
                 'observacion' => $datos['observacion'] ?? null,
             ]);
-            $referencia = "{$serie}-{$numero}";
 
-            $detallesOrden = $orden
-                ? OrdenCompraDetalle::query()->where('orden_compra_id', $orden->id)->lockForUpdate()->get()->keyBy('id')
-                : collect();
-
-            foreach ($lineas as $i => $l) {
-                $presentacion = ProductoPresentacion::query()->findOrFail($l['producto_presentacion_id']);
-                $factor = (float) $presentacion->factor;
-                $bonificacion = (float) ($l['bonificacion'] ?? 0);
-                $unidades = ((float) $l['cantidad'] + $bonificacion) * $factor;
-                $costo = $unidades > 0 ? $l['subtotal'] * $tipoCambio / $unidades : 0.0;
-
-                $lote = $this->lote($l, (int) $datos['proveedor_id'], $i);
-
-                $detalleOrdenId = null;
-                if (! empty($l['orden_compra_detalle_id'])) {
-                    $detalleOrden = $detallesOrden->get((int) $l['orden_compra_detalle_id']);
-                    if (! $detalleOrden || $detalleOrden->producto_id !== (int) $l['producto_id']) {
-                        throw ValidationException::withMessages(["items.{$i}.producto_id" => 'La línea no pertenece a la orden de compra.']);
-                    }
-                    $pendiente = (float) $detalleOrden->cantidad - (float) $detalleOrden->cantidad_recibida;
-                    if ((float) $l['cantidad'] > $pendiente + 0.0005) {
-                        throw ValidationException::withMessages(["items.{$i}.cantidad" => 'Supera lo pendiente de la orden ('.round($pendiente, 3).').']);
-                    }
-                    $detalleOrden->cantidad_recibida = (float) $detalleOrden->cantidad_recibida + (float) $l['cantidad'];
-                    $detalleOrden->save();
-                    $detalleOrdenId = $detalleOrden->id;
-                }
-
-                $compra->detalles()->create([
-                    'orden_compra_detalle_id' => $detalleOrdenId,
-                    'producto_id' => $l['producto_id'],
-                    'producto_presentacion_id' => $presentacion->id,
-                    'lote_id' => $lote->id,
-                    'numero_lote' => $lote->numero_lote,
-                    'fecha_vencimiento' => $lote->fecha_vencimiento,
-                    'cantidad' => $l['cantidad'],
-                    'factor' => $factor,
-                    'cantidad_unidades' => $unidades,
-                    'bonificacion' => $bonificacion,
-                    'precio_unitario' => $l['precio_unitario'],
-                    'descuento' => $l['descuento'],
-                    'costo_unitario' => round($costo, 6),
-                    'subtotal' => $l['subtotal'],
-                ]);
-
-                if ($unidades > 0) {
-                    $this->inventario->entrada((int) $datos['almacen_id'], $lote, 'COMPRA', $compra, $referencia, $unidades, $costo, $usuario->id);
-                }
-            }
-
-            if ($orden) {
-                $this->actualizarEstadoOrden($orden);
-            }
+            $orden
+                ? $this->facturarRecepciones($compra, $orden, $lineas->all(), $tipoCambio, $usuario)
+                : $this->ingresarCompraDirecta($compra, $lineas->all(), $tipoCambio, $usuario);
 
             return $compra;
         });
     }
 
-    /** Anula el comprobante: retira la mercadería, devuelve lo recibido a la orden y elimina la deuda. */
+    /** Anula el comprobante y elimina la deuda. Si ingresó stock lo retira; si facturaba recepciones, las libera. */
     public function anular(Compra $compra, User $usuario): void
     {
         DB::transaction(function () use ($compra, $usuario) {
@@ -176,13 +133,31 @@ class CompraService
 
             $referencia = $compra->numero_completo;
             $compra->load(['detalles.lote']);
+            $recepciones = [];
 
             foreach ($compra->detalles as $detalle) {
-                if ($detalle->lote && (float) $detalle->cantidad_unidades > 0) {
+                if ($detalle->recepcion_detalle_id) {
+                    // Factura de una recepción: se revierte el ajuste de costo y queda otra vez por facturar
+                    $recibido = RecepcionDetalle::query()->with('recepcion:id,almacen_id')->lockForUpdate()->find($detalle->recepcion_detalle_id);
+                    if ($recibido) {
+                        if ($detalle->lote) {
+                            $diferencia = ((float) $recibido->costo_unitario - (float) $detalle->costo_unitario) * (float) $detalle->cantidad_unidades;
+                            $this->inventario->ajusteCosto($recibido->recepcion->almacen_id, $detalle->lote, $compra, $referencia, $diferencia, $usuario->id, 'Anulación de compra');
+                        }
+                        $recibido->cantidad_facturada = max(0, (float) $recibido->cantidad_facturada - (float) $detalle->cantidad);
+                        $recibido->save();
+                        $recepciones[$recibido->recepcion_id] = true;
+                    }
+
+                    continue;
+                }
+
+                if ($compra->ingresa_stock && $detalle->lote && (float) $detalle->cantidad_unidades > 0) {
                     $this->inventario->salida($compra->almacen_id, $detalle->lote, 'ANULACION', $compra, $referencia,
                         (float) $detalle->cantidad_unidades, (float) $detalle->costo_unitario, $usuario->id, 'Anulación de compra');
                 }
-                if ($detalle->orden_compra_detalle_id) {
+                // Compras anteriores a las recepciones: el comprobante también había recibido la orden
+                if ($compra->ingresa_stock && $detalle->orden_compra_detalle_id) {
                     $detalleOrden = OrdenCompraDetalle::query()->lockForUpdate()->find($detalle->orden_compra_detalle_id);
                     if ($detalleOrden) {
                         $detalleOrden->cantidad_recibida = max(0, (float) $detalleOrden->cantidad_recibida - (float) $detalle->cantidad);
@@ -193,13 +168,124 @@ class CompraService
 
             $compra->update(['estado' => 'ANULADA', 'saldo' => 0]);
 
-            if ($compra->orden_compra_id) {
+            foreach (array_keys($recepciones) as $id) {
+                RecepcionService::actualizarFacturacion($id);
+            }
+            if ($compra->orden_compra_id && $compra->ingresa_stock) {
                 $orden = OrdenCompra::query()->lockForUpdate()->find($compra->orden_compra_id);
                 if ($orden && $orden->estado !== 'ANULADA') {
-                    $this->actualizarEstadoOrden($orden);
+                    self::actualizarEstadoOrden($orden);
                 }
             }
         });
+    }
+
+    /**
+     * Líneas que facturan lo recibido en notas de ingreso de la orden. No mueven cantidades.
+     *
+     * @param  list<array<string, mixed>>  $lineas
+     */
+    private function facturarRecepciones(Compra $compra, OrdenCompra $orden, array $lineas, float $tipoCambio, User $usuario): void
+    {
+        $referencia = $compra->numero_completo;
+        $recepciones = [];
+
+        foreach ($lineas as $i => $l) {
+            if (empty($l['recepcion_detalle_id'])) {
+                throw ValidationException::withMessages(["items.{$i}.producto_id" => 'Con orden de compra solo se factura lo que el almacén ya recibió.']);
+            }
+
+            $recibido = RecepcionDetalle::query()
+                ->with(['recepcion:id,orden_compra_id,almacen_id,estado', 'lote'])
+                ->lockForUpdate()
+                ->find($l['recepcion_detalle_id']);
+            if (! $recibido || $recibido->recepcion->orden_compra_id !== $orden->id || $recibido->recepcion->estado === 'ANULADA'
+                || $recibido->producto_id !== (int) $l['producto_id']) {
+                throw ValidationException::withMessages(["items.{$i}.producto_id" => 'La línea no corresponde a una recepción vigente de la orden.']);
+            }
+
+            $cantidad = (float) $l['cantidad'];
+            $porFacturar = $recibido->porFacturar();
+            if ($cantidad > $porFacturar + 0.0005) {
+                throw ValidationException::withMessages(["items.{$i}.cantidad" => 'Supera lo recibido pendiente de facturar ('.$porFacturar.').']);
+            }
+
+            // Unidades de la recepción que corresponden a la parte facturada (incluye su bonificación)
+            $unidades = (float) $recibido->cantidad > 0
+                ? round((float) $recibido->cantidad_unidades * $cantidad / (float) $recibido->cantidad, 3)
+                : 0.0;
+            $costo = $unidades > 0 ? $l['subtotal'] * $tipoCambio / $unidades : 0.0;
+
+            $compra->detalles()->create([
+                'orden_compra_detalle_id' => $recibido->orden_compra_detalle_id,
+                'recepcion_detalle_id' => $recibido->id,
+                'producto_id' => $recibido->producto_id,
+                'producto_presentacion_id' => $recibido->producto_presentacion_id,
+                'lote_id' => $recibido->lote_id,
+                'numero_lote' => $recibido->lote->numero_lote,
+                'fecha_vencimiento' => $recibido->lote->fecha_vencimiento,
+                'cantidad' => $cantidad,
+                'factor' => $recibido->factor,
+                'cantidad_unidades' => $unidades,
+                'bonificacion' => 0,
+                'precio_unitario' => $l['precio_unitario'],
+                'descuento' => $l['descuento'],
+                'costo_unitario' => round($costo, 6),
+                'subtotal' => $l['subtotal'],
+            ]);
+
+            // Precio distinto al de la orden: el inventario se revaloriza con la diferencia
+            $diferencia = ($costo - (float) $recibido->costo_unitario) * $unidades;
+            $this->inventario->ajusteCosto($recibido->recepcion->almacen_id, $recibido->lote, $compra, $referencia, $diferencia, $usuario->id, 'Diferencia de precio con la orden');
+
+            $recibido->cantidad_facturada = (float) $recibido->cantidad_facturada + $cantidad;
+            $recibido->save();
+            $recepciones[$recibido->recepcion_id] = true;
+        }
+
+        foreach (array_keys($recepciones) as $id) {
+            RecepcionService::actualizarFacturacion($id);
+        }
+    }
+
+    /**
+     * Compra sin orden: la mercadería ingresa al almacén con el comprobante.
+     *
+     * @param  list<array<string, mixed>>  $lineas
+     */
+    private function ingresarCompraDirecta(Compra $compra, array $lineas, float $tipoCambio, User $usuario): void
+    {
+        $referencia = $compra->numero_completo;
+
+        foreach ($lineas as $i => $l) {
+            $presentacion = ProductoPresentacion::query()->findOrFail($l['producto_presentacion_id']);
+            $factor = (float) $presentacion->factor;
+            $bonificacion = (float) ($l['bonificacion'] ?? 0);
+            $unidades = ((float) $l['cantidad'] + $bonificacion) * $factor;
+            $costo = $unidades > 0 ? $l['subtotal'] * $tipoCambio / $unidades : 0.0;
+
+            $lote = $this->lotes->obtener((int) $l['producto_id'], (string) $l['numero_lote'], (string) $l['fecha_vencimiento'], $compra->proveedor_id, "items.{$i}.fecha_vencimiento");
+
+            $compra->detalles()->create([
+                'producto_id' => $l['producto_id'],
+                'producto_presentacion_id' => $presentacion->id,
+                'lote_id' => $lote->id,
+                'numero_lote' => $lote->numero_lote,
+                'fecha_vencimiento' => $lote->fecha_vencimiento,
+                'cantidad' => $l['cantidad'],
+                'factor' => $factor,
+                'cantidad_unidades' => $unidades,
+                'bonificacion' => $bonificacion,
+                'precio_unitario' => $l['precio_unitario'],
+                'descuento' => $l['descuento'],
+                'costo_unitario' => round($costo, 6),
+                'subtotal' => $l['subtotal'],
+            ]);
+
+            if ($unidades > 0) {
+                $this->inventario->entrada($compra->almacen_id, $lote, 'COMPRA', $compra, $referencia, $unidades, $costo, $usuario->id);
+            }
+        }
     }
 
     /**
@@ -223,31 +309,8 @@ class CompraService
         return Carbon::parse($fechaEmision)->addDays($dias)->toDateString();
     }
 
-    private function lote(array $linea, int $proveedorId, int $indice): Lote
-    {
-        $numero = mb_strtoupper(trim($linea['numero_lote']));
-        $lote = Lote::query()->where('producto_id', $linea['producto_id'])->where('numero_lote', $numero)->first();
-
-        if ($lote) {
-            if ($lote->fecha_vencimiento->toDateString() !== Carbon::parse($linea['fecha_vencimiento'])->toDateString()) {
-                throw ValidationException::withMessages([
-                    "items.{$indice}.fecha_vencimiento" => "El lote {$numero} ya existe con vencimiento {$lote->fecha_vencimiento->format('d/m/Y')}.",
-                ]);
-            }
-
-            return $lote;
-        }
-
-        return Lote::create([
-            'producto_id' => $linea['producto_id'],
-            'numero_lote' => $numero,
-            'fecha_vencimiento' => $linea['fecha_vencimiento'],
-            'estado' => 'LIBERADO',
-            'proveedor_id' => $proveedorId,
-        ]);
-    }
-
-    private function actualizarEstadoOrden(OrdenCompra $orden): void
+    /** Estado de la orden según lo recibido: APROBADA, PARCIAL o RECIBIDA. */
+    public static function actualizarEstadoOrden(OrdenCompra $orden): void
     {
         $detalles = OrdenCompraDetalle::query()->where('orden_compra_id', $orden->id)->get(['cantidad', 'cantidad_recibida']);
         $recibido = $detalles->sum(fn ($d) => (float) $d->cantidad_recibida);
