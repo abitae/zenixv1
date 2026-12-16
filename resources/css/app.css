@@ -141,3 +141,13 @@
         @apply bg-background text-foreground;
     }
 }
+
+/* Formularios y filtros compactos de los mantenimientos */
+@layer components {
+    .compacto [data-slot='input'] {
+        @apply h-8 px-2.5 text-sm;
+    }
+    .compacto [data-slot='textarea'] {
+        @apply px-2.5 py-1.5 text-sm;
+    }
+}

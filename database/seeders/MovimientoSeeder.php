@@ -33,43 +33,69 @@ class MovimientoSeeder extends Seeder
     // ---- Estado del inventario en memoria ----
     /** @var array<int, array<int, float>> [almacen][lote] => cantidad */
     private array $stock = [];
+
     /** @var array<int, array<int, float>> [almacen][lote] => reservada */
     private array $reservada = [];
+
     /** @var array<int, array<int, float>> [almacen][producto] => saldo */
     private array $saldo = [];
+
     /** @var array<int, array<int, float>> [almacen][producto] => saldo valorizado */
     private array $valor = [];
+
     /** @var array<int, array<int, array<int, true>>> [almacen][producto][lote] */
     private array $lotesAlmacen = [];
+
     /** @var array<int, array{producto_id:int, vence:string, libera:string, costo:float}> */
     private array $lotes = [];
+
     /** @var array<int, list<int>> [producto] => lotes */
     private array $lotesProducto = [];
+
     private array $kardex = [];
+
     private int $contadorLotes = 0;
 
     // ---- Datos maestros cargados ----
     private array $almacenes = [];
+
     private int $principal;
+
     private array $usuarios = [];
+
     private array $vendedores = [];
+
     private array $productos = [];
+
     private array $presentaciones = [];
+
     private array $proveedores = [];
+
     private array $ofertas = [];
+
     private array $preciosLista = [];
+
     private int $listaDefecto;
+
     private array $clientes = [];
+
     private object $clienteVarios;
+
     private array $tipoCambio = [];
+
     private int $usd;
+
     private int $pen;
 
     // ---- Auxiliares ----
     private Carbon $reloj;
+
     private Carbon $hoy;
+
     private array $ventasRecientes = [];
+
     private array $preciosActualizados = [];
+
     private array $seriesProveedor = [];
 
     public function run(): void

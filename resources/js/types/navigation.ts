@@ -3,7 +3,8 @@ import type { LucideIcon } from '@lucide/vue';
 
 export type BreadcrumbItem = {
     title: string;
-    href: NonNullable<InertiaLinkProps['href']>;
+    /** Sin href se muestra como texto (p. ej. el nombre del módulo). */
+    href?: NonNullable<InertiaLinkProps['href']>;
 };
 
 export type NavItem = {

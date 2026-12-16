@@ -2,7 +2,12 @@
 
 namespace App\Providers;
 
+use App\Models\Compras\Compra;
+use App\Models\Inventario\AjusteInventario;
+use App\Models\Inventario\Transferencia;
+use App\Models\Ventas\Venta;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
@@ -24,6 +29,20 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureMorphMap();
+    }
+
+    /**
+     * Alias estables para relaciones polimórficas (kardex.documento_type).
+     */
+    protected function configureMorphMap(): void
+    {
+        Relation::morphMap([
+            'compra' => Compra::class,
+            'venta' => Venta::class,
+            'transferencia' => Transferencia::class,
+            'ajuste_inventario' => AjusteInventario::class,
+        ]);
     }
 
     /**

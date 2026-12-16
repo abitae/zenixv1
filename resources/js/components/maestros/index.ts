@@ -1,0 +1,13 @@
+export { default as AccionesFila } from './AccionesFila.vue';
+export { default as BarraFiltros } from './BarraFiltros.vue';
+export { default as Campo } from './Campo.vue';
+export { default as CampoSelect } from './CampoSelect.vue';
+export { default as ConfirmarAccion } from './ConfirmarAccion.vue';
+export { default as ConfirmarEliminar } from './ConfirmarEliminar.vue';
+export { default as DialogoFormulario } from './DialogoFormulario.vue';
+export { default as EstadoActivo } from './EstadoActivo.vue';
+export { default as Etiqueta } from './Etiqueta.vue';
+export { default as Interruptor } from './Interruptor.vue';
+export { default as PaginaMaestro } from './PaginaMaestro.vue';
+export { default as Paginacion } from './Paginacion.vue';
+export { default as TablaDatos } from './TablaDatos.vue';

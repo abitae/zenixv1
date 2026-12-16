@@ -5,45 +5,45 @@ Stack: Laravel 13 + Inertia + Vue 3. Motor sugerido: MySQL 8 / PostgreSQL.
 
 ## Cambios respecto a la v1
 
-| # | Problema detectado en v1 | Mejora en v2 |
-|---|---|---|
-| 1 | No existían los datos de la empresa ni parámetros del sistema | Nuevo módulo **Configuración**: `empresa` (logotipos, RUC, datos fiscales, pie de comprobante) y `configuraciones` (parámetros clave-valor) |
-| 2 | Un producto tenía una sola unidad; en farmacia se compra por caja y se vende por caja, blíster o unidad | `producto_presentaciones` con factor de conversión; el stock siempre se guarda en la **unidad mínima** |
-| 3 | `afecto_igv` booleano no cubre exonerado/inafecto (SUNAT catálogo 07) | `productos.tipo_afectacion_igv` + `%IGV` configurable en `empresa` |
-| 4 | Lotes sin control sanitario | `lotes.estado` (CUARENTENA, LIBERADO, BLOQUEADO, VENCIDO): solo se vende lo LIBERADO |
-| 5 | Comisión "sobre lo cobrado" imposible sin cobros | Nuevo módulo **Tesorería**: `cobros`, `pagos` y sus aplicaciones a documentos; `ventas.saldo` y `compras.saldo` |
-| 6 | El vendedor no podía tomar pedidos ni cotizar al cliente | `pedidos_venta` + detalle, con reserva de stock (`stock_lotes.cantidad_reservada`) |
-| 7 | Devoluciones a proveedor sin estructura | `compras.tipo_comprobante = NOTA_CREDITO` + `compra_referencia_id` (simétrico a ventas) |
-| 8 | Precio único por producto | `listas_precio` asignables a clientes (farmacia, clínica, público…) |
-| 9 | Sin relación proveedor-producto para cotizar rápido | `proveedor_productos` (código del proveedor, último precio, proveedor preferido) |
-| 10 | Correlativos solo para comprobantes de venta | `series` cubre todos los documentos (OC, SC, transferencias, ajustes, cobros…) |
-| 11 | Cualquier usuario veía todos los almacenes | `almacen_user` (almacenes permitidos por usuario) |
-| 12 | Monedas y tipo de cambio repetidos como texto | `monedas` y `tipos_cambio` diarios |
-| 13 | Kardex sin saldo por lote | `kardex.saldo_lote` además del saldo por producto-almacén |
-| 14 | Cliente con una sola dirección; proveedor con un solo contacto | `cliente_direcciones`, `proveedor_contactos` |
-| 15 | Sin condiciones de almacenamiento (cadena de frío) | `productos.condicion_almacenamiento`, `temperatura_min/max` |
+| #   | Problema detectado en v1                                                                                | Mejora en v2                                                                                                                                |
+| --- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | No existían los datos de la empresa ni parámetros del sistema                                           | Nuevo módulo **Configuración**: `empresa` (logotipos, RUC, datos fiscales, pie de comprobante) y `configuraciones` (parámetros clave-valor) |
+| 2   | Un producto tenía una sola unidad; en farmacia se compra por caja y se vende por caja, blíster o unidad | `producto_presentaciones` con factor de conversión; el stock siempre se guarda en la **unidad mínima**                                      |
+| 3   | `afecto_igv` booleano no cubre exonerado/inafecto (SUNAT catálogo 07)                                   | `productos.tipo_afectacion_igv` + `%IGV` configurable en `empresa`                                                                          |
+| 4   | Lotes sin control sanitario                                                                             | `lotes.estado` (CUARENTENA, LIBERADO, BLOQUEADO, VENCIDO): solo se vende lo LIBERADO                                                        |
+| 5   | Comisión "sobre lo cobrado" imposible sin cobros                                                        | Nuevo módulo **Tesorería**: `cobros`, `pagos` y sus aplicaciones a documentos; `ventas.saldo` y `compras.saldo`                             |
+| 6   | El vendedor no podía tomar pedidos ni cotizar al cliente                                                | `pedidos_venta` + detalle, con reserva de stock (`stock_lotes.cantidad_reservada`)                                                          |
+| 7   | Devoluciones a proveedor sin estructura                                                                 | `compras.tipo_comprobante = NOTA_CREDITO` + `compra_referencia_id` (simétrico a ventas)                                                     |
+| 8   | Precio único por producto                                                                               | `listas_precio` asignables a clientes (farmacia, clínica, público…)                                                                         |
+| 9   | Sin relación proveedor-producto para cotizar rápido                                                     | `proveedor_productos` (código del proveedor, último precio, proveedor preferido)                                                            |
+| 10  | Correlativos solo para comprobantes de venta                                                            | `series` cubre todos los documentos (OC, SC, transferencias, ajustes, cobros…)                                                              |
+| 11  | Cualquier usuario veía todos los almacenes                                                              | `almacen_user` (almacenes permitidos por usuario)                                                                                           |
+| 12  | Monedas y tipo de cambio repetidos como texto                                                           | `monedas` y `tipos_cambio` diarios                                                                                                          |
+| 13  | Kardex sin saldo por lote                                                                               | `kardex.saldo_lote` además del saldo por producto-almacén                                                                                   |
+| 14  | Cliente con una sola dirección; proveedor con un solo contacto                                          | `cliente_direcciones`, `proveedor_contactos`                                                                                                |
+| 15  | Sin condiciones de almacenamiento (cadena de frío)                                                      | `productos.condicion_almacenamiento`, `temperatura_min/max`                                                                                 |
 
 ## Módulos
 
-| Módulo | Tablas |
-|---|---|
-| Configuración | `empresa`, `configuraciones`, `monedas`, `tipos_cambio`, `series` |
-| Seguridad | `users`, `roles`, `permissions` (spatie/laravel-permission), `almacen_user`, `activity_log` (spatie/laravel-activitylog) |
-| Maestros de productos | `categorias`, `laboratorios`, `unidades_medida`, `formas_farmaceuticas`, `productos`, `producto_presentaciones`, `listas_precio`, `lista_precio_detalles` |
-| Almacenes e inventario | `almacenes`, `lotes`, `stock_lotes`, `kardex`, `transferencias`, `transferencia_detalles`, `ajustes_inventario`, `ajuste_detalles` |
-| Terceros | `proveedores`, `proveedor_contactos`, `proveedor_productos`, `clientes`, `cliente_direcciones`, `vendedores` |
-| Cotización a proveedores | `solicitudes_cotizacion`, `solicitud_cotizacion_detalles`, `solicitud_cotizacion_proveedores`, `cotizaciones_proveedor`, `cotizacion_proveedor_detalles` |
-| Compras | `ordenes_compra`, `orden_compra_detalles`, `compras`, `compra_detalles` |
-| Ventas | `pedidos_venta`, `pedido_venta_detalles`, `ventas`, `venta_detalles` |
-| Tesorería | `metodos_pago`, `cobros`, `cobro_aplicaciones`, `pagos`, `pago_aplicaciones` |
-| Comisiones | `reglas_comision`, `comisiones`, `liquidaciones_comision` |
+| Módulo                   | Tablas                                                                                                                                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Configuración            | `empresa`, `configuraciones`, `monedas`, `tipos_cambio`, `series`                                                                                         |
+| Seguridad                | `users`, `roles`, `permissions` (spatie/laravel-permission), `almacen_user`, `activity_log` (spatie/laravel-activitylog)                                  |
+| Maestros de productos    | `categorias`, `laboratorios`, `unidades_medida`, `formas_farmaceuticas`, `productos`, `producto_presentaciones`, `listas_precio`, `lista_precio_detalles` |
+| Almacenes e inventario   | `almacenes`, `lotes`, `stock_lotes`, `kardex`, `transferencias`, `transferencia_detalles`, `ajustes_inventario`, `ajuste_detalles`                        |
+| Terceros                 | `proveedores`, `proveedor_contactos`, `proveedor_productos`, `clientes`, `cliente_direcciones`, `vendedores`                                              |
+| Cotización a proveedores | `solicitudes_cotizacion`, `solicitud_cotizacion_detalles`, `solicitud_cotizacion_proveedores`, `cotizaciones_proveedor`, `cotizacion_proveedor_detalles`  |
+| Compras                  | `ordenes_compra`, `orden_compra_detalles`, `compras`, `compra_detalles`                                                                                   |
+| Ventas                   | `pedidos_venta`, `pedido_venta_detalles`, `ventas`, `venta_detalles`                                                                                      |
+| Tesorería                | `metodos_pago`, `cobros`, `cobro_aplicaciones`, `pagos`, `pago_aplicaciones`                                                                              |
+| Comisiones               | `reglas_comision`, `comisiones`, `liquidaciones_comision`                                                                                                 |
 
 ## Convenciones
 
 - Nombres de tablas en plural y snake_case; PK `id` bigint; FK `<tabla_singular>_id`.
 - Cantidades: `decimal(14,3)` en **unidad mínima** del producto. Importes: `decimal(14,2)`. Precios y costos unitarios: `decimal(14,6)`.
 - Todas las tablas llevan `created_at` / `updated_at`. Maestros con `deleted_at` (SoftDeletes). Documentos con `user_id` (quién registró) y nunca se borran: se **anulan**.
-- Estados y tipos como `string` respaldados por *Enums* de PHP (`app/Enums`).
+- Estados y tipos como `string` respaldados por _Enums_ de PHP (`app/Enums`).
 
 ---
 
@@ -124,7 +124,7 @@ erDiagram
 
 ## 2. Configuración de la empresa
 
-`empresa` es una tabla de **una sola fila** (singleton, `id = 1`) editable desde *Configuración → Datos de la empresa*. Sus datos alimentan el encabezado de comprobantes, órdenes de compra, solicitudes de cotización, reportes y la pantalla de login.
+`empresa` es una tabla de **una sola fila** (singleton, `id = 1`) editable desde _Configuración → Datos de la empresa_. Sus datos alimentan el encabezado de comprobantes, órdenes de compra, solicitudes de cotización, reportes y la pantalla de login.
 
 ```mermaid
 erDiagram
@@ -201,6 +201,7 @@ erDiagram
 ```
 
 Reglas:
+
 - `UNIQUE(moneda_id, fecha)` en `tipos_cambio`; `UNIQUE(tipo_documento, serie)` en `series`.
 - El correlativo se obtiene con bloqueo de fila (`lockForUpdate`) dentro de la transacción del documento.
 - Los archivos de logo se guardan en `storage/app/public/empresa/` y se validan (PNG/SVG/JPG, máx. 2 MB). Se cachean los datos de empresa (`Cache::rememberForever('empresa')`) y se invalida la caché al guardar.
@@ -340,8 +341,9 @@ erDiagram
 ```
 
 Reglas:
+
 - Cada producto tiene al menos una presentación con `factor = 1` (la unidad mínima).
-- Ejemplo: *Paracetamol 500 mg* → Unidad (factor 1), Blíster x 10 (factor 10), Caja x 100 (factor 100). Se compra 5 cajas → entran 500 unidades al stock.
+- Ejemplo: _Paracetamol 500 mg_ → Unidad (factor 1), Blíster x 10 (factor 10), Caja x 100 (factor 100). Se compra 5 cajas → entran 500 unidades al stock.
 - `UNIQUE(lista_precio_id, producto_presentacion_id)`. Si no hay precio en la lista del cliente se usa `producto_presentaciones.precio_venta`.
 
 ---
@@ -457,6 +459,7 @@ erDiagram
 ```
 
 Reglas:
+
 - `UNIQUE(producto_id, numero_lote)` en `lotes`; `UNIQUE(almacen_id, lote_id)` en `stock_lotes`.
 - Stock disponible para vender = `cantidad - cantidad_reservada`, solo lotes `LIBERADO` y no vencidos, en almacenes con `permite_venta`.
 - Una tarea programada diaria (`schedule`) marca como `VENCIDO` los lotes con `fecha_vencimiento < hoy`.
@@ -549,6 +552,7 @@ erDiagram
 ```
 
 Reglas:
+
 - `UNIQUE(proveedor_id, producto_id)` en `proveedor_productos`; `ultimo_precio` se actualiza al registrar una compra.
 
 ---
@@ -633,6 +637,7 @@ erDiagram
 ```
 
 Reglas:
+
 - `UNIQUE(solicitud_id, proveedor_id)` en `cotizaciones_proveedor` y `solicitud_cotizacion_proveedores`.
 - Solo un `seleccionado = true` por `solicitud_detalle_id`.
 - `precio_efectivo = precio_unitario × (1 − desc%) × cantidad / (cantidad + bonificación) / factor × tipo_cambio`: así se comparan proveedores que cotizan en presentaciones, monedas y bonificaciones distintas.
@@ -723,6 +728,7 @@ erDiagram
 ```
 
 Reglas:
+
 - `UNIQUE(proveedor_id, tipo_comprobante, serie, numero)` en `compras`.
 - Al registrar la compra: se crea/obtiene el `lote`, se incrementa `stock_lotes`, se inserta `COMPRA` en `kardex`, se actualiza `orden_compra_detalles.cantidad_recibida` y `proveedor_productos.ultimo_precio`.
 - Una `NOTA_CREDITO` con detalle de productos genera `DEVOLUCION_PROVEEDOR` en el kardex.
@@ -816,6 +822,7 @@ erDiagram
 ```
 
 Reglas:
+
 - `UNIQUE(tipo_comprobante, serie, numero)` en `ventas`.
 - Aprobar un pedido reserva stock (`cantidad_reservada`); facturarlo o anularlo libera la reserva.
 - Al emitir: se descuenta `stock_lotes` por **FEFO** (primero en vencer, primero en salir) entre lotes `LIBERADO`; un ítem puede partirse en varias líneas si toma más de un lote. Se inserta `VENTA` en `kardex`.
@@ -883,6 +890,7 @@ erDiagram
 ```
 
 Reglas:
+
 - Un cobro puede cancelar varias facturas y una factura recibir varios cobros. Aplicar o anular un cobro recalcula `ventas.saldo` y `estado_pago` (igual para pagos/compras).
 - Las ventas al `CONTADO` generan su cobro automáticamente.
 
@@ -937,32 +945,33 @@ erDiagram
 ```
 
 Reglas:
+
 - Se busca la regla vigente más específica (producto → laboratorio → categoría → vendedor, desempate por `prioridad`); si no hay, se usa `vendedores.comision_porcentaje`.
 - Según `vendedores.base_comision`:
-  - `VENTA_NETA`: la comisión nace al emitir la venta, sobre el valor sin IGV.
-  - `COBRADO`: nace con cada `cobro_aplicaciones`, proporcional a lo cobrado.
-  - `UTILIDAD`: sobre `(precio − costo_unitario) × cantidad`.
+    - `VENTA_NETA`: la comisión nace al emitir la venta, sobre el valor sin IGV.
+    - `COBRADO`: nace con cada `cobro_aplicaciones`, proporcional a lo cobrado.
+    - `UTILIDAD`: sobre `(precio − costo_unitario) × cantidad`.
 - Anular la venta (o una nota de crédito) anula o descuenta la comisión pendiente; si ya fue liquidada, se refleja como ajuste negativo en la siguiente liquidación.
 
 ---
 
 ## Índices y restricciones clave
 
-| Tabla | Restricción |
-|---|---|
-| `empresa` | una sola fila (`id = 1`), `UNIQUE(ruc)` |
-| `series` | `UNIQUE(tipo_documento, serie)` |
-| `tipos_cambio` | `UNIQUE(moneda_id, fecha)` |
-| `productos` | `UNIQUE(codigo)`, índices en `nombre`, `principio_activo` |
-| `producto_presentaciones` | `UNIQUE(codigo_barras)`, `UNIQUE(producto_id, unidad_medida_id, factor)` |
-| `lotes` | `UNIQUE(producto_id, numero_lote)`, índice `(fecha_vencimiento, estado)` |
-| `stock_lotes` | `UNIQUE(almacen_id, lote_id)`, `CHECK(cantidad >= 0)`, `CHECK(cantidad_reservada <= cantidad)` |
-| `kardex` | índice `(producto_id, almacen_id, fecha, id)`, índice `(documento_type, documento_id)` |
-| `ventas` | `UNIQUE(tipo_comprobante, serie, numero)`, índice `(cliente_id, estado_pago)` |
-| `compras` | `UNIQUE(proveedor_id, tipo_comprobante, serie, numero)` |
-| `cotizaciones_proveedor` | `UNIQUE(solicitud_id, proveedor_id)` |
-| `proveedor_productos` | `UNIQUE(proveedor_id, producto_id)` |
-| `lista_precio_detalles` | `UNIQUE(lista_precio_id, producto_presentacion_id)` |
+| Tabla                     | Restricción                                                                                    |
+| ------------------------- | ---------------------------------------------------------------------------------------------- |
+| `empresa`                 | una sola fila (`id = 1`), `UNIQUE(ruc)`                                                        |
+| `series`                  | `UNIQUE(tipo_documento, serie)`                                                                |
+| `tipos_cambio`            | `UNIQUE(moneda_id, fecha)`                                                                     |
+| `productos`               | `UNIQUE(codigo)`, índices en `nombre`, `principio_activo`                                      |
+| `producto_presentaciones` | `UNIQUE(codigo_barras)`, `UNIQUE(producto_id, unidad_medida_id, factor)`                       |
+| `lotes`                   | `UNIQUE(producto_id, numero_lote)`, índice `(fecha_vencimiento, estado)`                       |
+| `stock_lotes`             | `UNIQUE(almacen_id, lote_id)`, `CHECK(cantidad >= 0)`, `CHECK(cantidad_reservada <= cantidad)` |
+| `kardex`                  | índice `(producto_id, almacen_id, fecha, id)`, índice `(documento_type, documento_id)`         |
+| `ventas`                  | `UNIQUE(tipo_comprobante, serie, numero)`, índice `(cliente_id, estado_pago)`                  |
+| `compras`                 | `UNIQUE(proveedor_id, tipo_comprobante, serie, numero)`                                        |
+| `cotizaciones_proveedor`  | `UNIQUE(solicitud_id, proveedor_id)`                                                           |
+| `proveedor_productos`     | `UNIQUE(proveedor_id, producto_id)`                                                            |
+| `lista_precio_detalles`   | `UNIQUE(lista_precio_id, producto_presentacion_id)`                                            |
 
 ## Notas de diseño
 

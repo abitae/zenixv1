@@ -33,6 +33,7 @@ class DatabaseSeeder extends Seeder
             TercerosSeeder::class,
             MovimientoSeeder::class,
             CotizacionProveedorSeeder::class,
+            RequerimientoBorradorSeeder::class,
             TesoreriaSeeder::class,
             ComisionSeeder::class,
         ]);
