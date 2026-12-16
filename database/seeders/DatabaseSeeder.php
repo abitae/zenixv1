@@ -2,24 +2,42 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
+/**
+ * Datos de prueba masivos de Zenix con 4 sucursales.
+ *
+ *   php artisan migrate:fresh --seed
+ *
+ * Volumen configurable en .env:
+ *   SEED_ESCALA=1   (0.2 = rápido para desarrollo, 3 = carga pesada)
+ *   SEED_MESES=6    meses de historial hasta hoy
+ *
+ * Credenciales de prueba: ver UsuarioSeeder.
+ */
 class DatabaseSeeder extends Seeder
 {
     use WithoutModelEvents;
 
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
+        mt_srand(20261215); // datos reproducibles
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $this->call([
+            ConfiguracionSeeder::class,
+            SucursalSeeder::class,
+            UsuarioSeeder::class,
+            CatalogoSeeder::class,
+            TercerosSeeder::class,
+            MovimientoSeeder::class,
+            CotizacionProveedorSeeder::class,
+            TesoreriaSeeder::class,
+            ComisionSeeder::class,
         ]);
+
+        $tablas = ['productos', 'lotes', 'clientes', 'proveedores', 'compras', 'transferencias', 'ventas', 'venta_detalles', 'kardex', 'cobros', 'pagos', 'comisiones', 'solicitudes_cotizacion'];
+        $this->command?->table(['Tabla', 'Registros'], array_map(fn ($t) => [$t, number_format(DB::table($t)->count())], $tablas));
     }
 }
