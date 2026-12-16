@@ -6,14 +6,17 @@ import RequerimientoController from '@/actions/App/Http/Controllers/Compras/Requ
 import { ESTADOS } from '@/components/compras/requerimientos';
 import {
     BarraFiltros,
+    BotonExportar,
     CampoSelect,
     Etiqueta,
+    FiltroFechas,
     PaginaMaestro,
     Paginacion,
+    PestanasEstado,
     TablaDatos,
+    VacioListado,
 } from '@/components/maestros';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
     Tooltip,
     TooltipContent,
@@ -51,14 +54,16 @@ defineOptions({
         breadcrumbs: [
             { title: 'Compras' },
             {
-                title: 'Requerimientos y cotizaciones',
+                title: 'Requerimientos',
                 href: RequerimientoController.index().url,
             },
         ],
     },
 });
 
-const { filtros, ordenar, irA } = useListado(props.filtros);
+const { filtros, ordenar, irA, hayFiltros, restablecer } = useListado(
+    props.filtros,
+);
 
 const total = computed(() =>
     Object.values(props.conteo).reduce((a, b) => a + Number(b), 0),
@@ -119,6 +124,7 @@ const columnas: Columna[] = [
         :icono="ClipboardList"
     >
         <template #acciones>
+            <BotonExportar />
             <Button size="sm" as-child>
                 <Link :href="RequerimientoController.create()">
                     <Plus /> Nuevo requerimiento
@@ -126,30 +132,13 @@ const columnas: Columna[] = [
             </Button>
         </template>
 
-        <div class="flex gap-1 overflow-x-auto border-b px-2 pt-1.5">
-            <button
-                v-for="p in pestanas"
-                :key="p.valor"
-                type="button"
-                class="-mb-px inline-flex items-center gap-1.5 border-b-2 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors"
-                :class="
-                    filtros.estado === p.valor
-                        ? 'border-primary text-foreground'
-                        : 'border-transparent text-muted-foreground hover:text-foreground'
-                "
-                @click="filtros.estado = p.valor"
-            >
-                {{ p.label }}
-                <span
-                    class="rounded-full bg-muted px-1.5 text-[10px] tabular-nums"
-                    >{{ p.cantidad }}</span
-                >
-            </button>
-        </div>
+        <PestanasEstado v-model="filtros.estado" :pestanas="pestanas" />
 
         <BarraFiltros
             v-model:q="filtros.q"
             :con-estado="false"
+            :limpiable="hayFiltros"
+            @limpiar="restablecer"
             placeholder="Número, observación o producto…"
         >
             <CampoSelect
@@ -157,21 +146,10 @@ const columnas: Columna[] = [
                 :opciones="filtroAlmacen"
                 class="w-44 bg-background"
             />
-            <div class="flex items-center gap-1 text-xs text-muted-foreground">
-                <Input
-                    v-model="filtros.desde"
-                    type="date"
-                    class="w-36 bg-background"
-                    aria-label="Desde"
-                />
-                <span>—</span>
-                <Input
-                    v-model="filtros.hasta"
-                    type="date"
-                    class="w-36 bg-background"
-                    aria-label="Hasta"
-                />
-            </div>
+            <FiltroFechas
+                v-model:desde="filtros.desde"
+                v-model:hasta="filtros.hasta"
+            />
         </BarraFiltros>
 
         <TablaDatos
@@ -271,6 +249,19 @@ const columnas: Columna[] = [
                         <TooltipContent>Imprimir</TooltipContent>
                     </Tooltip>
                 </div>
+            </template>
+            <template #vacio>
+                <VacioListado
+                    mensaje="No hay requerimientos en este periodo."
+                    :ampliable="!!(filtros.desde || filtros.hasta)"
+                    @ampliar="((filtros.desde = ''), (filtros.hasta = ''))"
+                >
+                    <Button size="sm" as-child>
+                        <Link :href="RequerimientoController.create()">
+                            <Plus /> Nuevo requerimiento
+                        </Link>
+                    </Button>
+                </VacioListado>
             </template>
         </TablaDatos>
 

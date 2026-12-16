@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T extends { id: number }">
 import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from '@lucide/vue';
+import { getCurrentInstance } from 'vue';
 import type { Columna } from '@/types/maestros';
 
 const props = withDefaults(
@@ -30,6 +31,8 @@ defineSlots<
     } & {
         acciones?: (props: { fila: T }) => unknown;
         vacio?: () => unknown;
+        /** Filas de totales al pie (dentro de <tfoot>). */
+        pie?: () => unknown;
     }
 >();
 
@@ -54,6 +57,28 @@ const valor = (fila: T, key: string): unknown =>
 const ordenar = (c: Columna) => {
     if (c.sortable) {
         emit('ordenar', claveOrden(c));
+    }
+};
+
+// Las filas se abren con un clic (o Enter) solo si el padre escucha el evento "fila"
+const clicable = !!getCurrentInstance()?.vnode.props?.onFila;
+
+/** Ignora los clics que nacen en controles propios de la fila (botones, enlaces, interruptores…). */
+const INTERACTIVOS =
+    'a, button, input, select, textarea, label, [role="switch"], [role="checkbox"], [role="combobox"]';
+const alHacerClic = (e: MouseEvent, fila: T) => {
+    if (
+        !clicable ||
+        (e.target as HTMLElement).closest(INTERACTIVOS) ||
+        window.getSelection()?.toString()
+    ) {
+        return;
+    }
+    emit('fila', fila);
+};
+const alPresionarEnter = (e: KeyboardEvent, fila: T) => {
+    if (clicable && e.target === e.currentTarget) {
+        emit('fila', fila);
     }
 };
 
@@ -115,8 +140,16 @@ void props;
                     v-for="fila in filas"
                     :key="fila.id"
                     class="group/fila border-b transition-colors last:border-0 hover:bg-muted/40"
-                    :class="filaClase?.(fila)"
-                    @dblclick="emit('fila', fila)"
+                    :class="[
+                        filaClase?.(fila),
+                        {
+                            'cursor-pointer outline-none focus-visible:bg-muted/60':
+                                clicable,
+                        },
+                    ]"
+                    :tabindex="clicable ? 0 : undefined"
+                    @click="alHacerClic($event, fila)"
+                    @keydown.enter="alPresionarEnter($event, fila)"
                 >
                     <td
                         v-for="c in columnas"
@@ -159,6 +192,12 @@ void props;
                     </td>
                 </tr>
             </tbody>
+            <tfoot
+                v-if="$slots.pie && filas.length"
+                class="border-t bg-muted/30 text-sm"
+            >
+                <slot name="pie" />
+            </tfoot>
         </table>
     </div>
 </template>

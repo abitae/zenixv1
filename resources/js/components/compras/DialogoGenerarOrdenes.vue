@@ -57,10 +57,6 @@ const sinAdjudicar = computed(
         ordenes.value.reduce((t, o) => t + o.productos, 0),
 );
 
-const errorEstado = computed(
-    () => (form.errors as Record<string, string | undefined>).estado,
-);
-
 const generar = () =>
     form.submit(OrdenCompraController.generar(props.requerimiento.id), {
         preserveScroll: true,
@@ -83,13 +79,6 @@ const generar = () =>
         @guardar="generar"
     >
         <div class="grid gap-4">
-            <p
-                v-if="errorEstado"
-                class="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-            >
-                {{ errorEstado }}
-            </p>
-
             <div class="overflow-hidden rounded-md border">
                 <table class="w-full text-sm">
                     <thead

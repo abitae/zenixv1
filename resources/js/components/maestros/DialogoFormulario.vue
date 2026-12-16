@@ -18,8 +18,10 @@ const props = withDefaults(
         procesando?: boolean;
         ancho?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
         textoGuardar?: string;
+        /** false: diálogo de solo consulta (sin botón de guardar). */
+        conGuardar?: boolean;
     }>(),
-    { ancho: 'md', textoGuardar: 'Guardar' },
+    { ancho: 'md', textoGuardar: 'Guardar', conGuardar: true },
 );
 
 const abierto = defineModel<boolean>('abierto', { required: true });
@@ -63,6 +65,7 @@ const clasesAncho = computed(
                     class="items-center border-t bg-muted/30 px-5 py-2.5 sm:justify-between"
                 >
                     <p
+                        v-if="conGuardar"
                         class="hidden text-[11px] text-muted-foreground sm:block"
                     >
                         <span class="text-destructive">*</span> Campos
@@ -74,9 +77,14 @@ const clasesAncho = computed(
                             variant="outline"
                             size="sm"
                             @click="abierto = false"
-                            >Cancelar</Button
+                            >{{ conGuardar ? 'Cancelar' : 'Cerrar' }}</Button
                         >
-                        <Button type="submit" size="sm" :disabled="procesando">
+                        <Button
+                            v-if="conGuardar"
+                            type="submit"
+                            size="sm"
+                            :disabled="procesando"
+                        >
                             <Spinner v-if="procesando" />
                             {{ textoGuardar }}
                         </Button>

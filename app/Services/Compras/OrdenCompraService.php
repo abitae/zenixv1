@@ -58,6 +58,31 @@ class OrdenCompraService
         });
     }
 
+    /**
+     * Anula una orden que aún no recibió mercadería. Si era la única orden vigente del requerimiento,
+     * este puede volver a generar sus órdenes.
+     */
+    public function anular(OrdenCompra $orden, ?string $motivo = null): void
+    {
+        DB::transaction(function () use ($orden, $motivo) {
+            $orden = OrdenCompra::query()->lockForUpdate()->findOrFail($orden->id);
+
+            if ($orden->estado === 'ANULADA') {
+                throw ValidationException::withMessages(['estado' => 'La orden ya está anulada.']);
+            }
+            $recibida = $orden->compras()->where('estado', '!=', 'ANULADA')->exists()
+                || $orden->detalles()->where('cantidad_recibida', '>', 0)->exists();
+            if ($recibida) {
+                throw ValidationException::withMessages(['estado' => 'La orden ya tiene mercadería recibida; anule primero sus comprobantes.']);
+            }
+
+            $orden->update([
+                'estado' => 'ANULADA',
+                'observacion' => $motivo ? mb_substr(trim(($orden->observacion ? $orden->observacion.' · ' : '').'Anulada: '.$motivo), 0, 255) : $orden->observacion,
+            ]);
+        });
+    }
+
     /** @param  Collection<int, CotizacionProveedorDetalle>  $ofertas */
     private function crearOrden(SolicitudCotizacion $solicitud, Collection $ofertas, User $usuario, string $fecha, ?string $observacion, float $igvPorcentaje): OrdenCompra
     {

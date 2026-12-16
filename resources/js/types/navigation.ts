@@ -12,4 +12,8 @@ export type NavItem = {
     href: NonNullable<InertiaLinkProps['href']>;
     icon?: LucideIcon;
     isActive?: boolean;
+    /** Contador de pendientes junto al menú (se oculta si es 0). */
+    badge?: number | null;
+    /** Texto de ayuda del contador. */
+    badgeTitulo?: string;
 };

@@ -14,6 +14,9 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  */
 class FiltroController extends Controller
 {
+    /** Filtros de fecha que se guardan aunque estén vacíos. */
+    private const FECHAS = ['desde', 'hasta'];
+
     public function __invoke(Request $request): RedirectResponse
     {
         $datos = $request->validate([
@@ -23,9 +26,12 @@ class FiltroController extends Controller
 
         $ruta = $this->rutaDeListado($datos['url']);
 
-        // Solo valores simples; se descartan los vacíos para usar los valores por defecto del listado
+        // Solo valores simples; se descartan los vacíos para usar los valores por defecto del listado.
+        // Las fechas vacías se conservan: significan "sin límite" (por defecto el rango es de 30 días).
+        // (ConvertEmptyStringsToNull convierte "" en null, por eso las fechas vacías llegan como null).
         $filtros = collect($datos['filtros'] ?? [])
-            ->filter(fn ($valor) => is_scalar($valor) && $valor !== '')
+            ->map(fn ($valor, $clave) => $valor === null && in_array($clave, self::FECHAS, true) ? '' : $valor)
+            ->filter(fn ($valor, $clave) => is_scalar($valor) && ($valor !== '' || in_array($clave, self::FECHAS, true)))
             ->map(fn ($valor) => (string) $valor)
             ->all();
 

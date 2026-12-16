@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Compras;
 
+use App\Http\Controllers\Concerns\ExportaCsv;
+use App\Http\Controllers\Concerns\RangoFechas;
 use App\Http\Controllers\Controller;
 use App\Models\Configuracion\Empresa;
 use App\Models\Configuracion\Moneda;
@@ -13,6 +15,7 @@ use App\Models\Productos\Producto;
 use App\Models\Productos\ProductoPresentacion;
 use App\Models\Terceros\Proveedor;
 use App\Services\Compras\CotizacionService;
+use App\Services\Compras\TrazabilidadCompras;
 use App\Services\Pdf\GeneradorPdf;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,17 +27,33 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as RespuestaHttp;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Requerimientos de compra (solicitudes de cotización a proveedores).
  */
 class RequerimientoController extends Controller
 {
+    use ExportaCsv;
+    use RangoFechas;
+
     public function __construct(private CotizacionService $servicio) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|StreamedResponse
     {
-        $query = SolicitudCotizacion::query()
+        ['desde' => $desde, 'hasta' => $hasta] = $this->rangoFechas($request);
+
+        // Búsqueda, sucursal y fechas: se aplican al listado y a los contadores de las pestañas
+        $filtrada = fn (): Builder => SolicitudCotizacion::query()
+            ->when($request->filled('q'), fn (Builder $q) => $q->where(fn (Builder $w) => $w
+                ->where('numero', 'like', '%'.$request->input('q').'%')
+                ->orWhere('observacion', 'like', '%'.$request->input('q').'%')
+                ->orWhereHas('detalles.producto', fn (Builder $p) => $p->buscar($request->input('q')))))
+            ->when(is_numeric($request->input('almacen_id')), fn (Builder $q) => $q->where('almacen_id', $request->integer('almacen_id')))
+            ->when($desde !== '', fn (Builder $q) => $q->whereDate('fecha', '>=', $desde))
+            ->when($hasta !== '', fn (Builder $q) => $q->whereDate('fecha', '<=', $hasta));
+
+        $query = $filtrada()
             ->with(['almacen:id,codigo,nombre', 'usuario:id,name'])
             ->withCount([
                 'detalles',
@@ -42,18 +61,27 @@ class RequerimientoController extends Controller
                 'cotizaciones',
                 'detalles as adjudicados_count' => fn (Builder $q) => $q->whereHas('ofertaGanadora'),
             ])
-            ->when($request->filled('q'), fn (Builder $q) => $q->where(fn (Builder $w) => $w
-                ->where('numero', 'like', '%'.$request->input('q').'%')
-                ->orWhere('observacion', 'like', '%'.$request->input('q').'%')
-                ->orWhereHas('detalles.producto', fn (Builder $p) => $p->buscar($request->input('q')))))
-            ->when($request->filled('estado'), fn (Builder $q) => $q->where('estado', $request->input('estado')))
-            ->when(is_numeric($request->input('almacen_id')), fn (Builder $q) => $q->where('almacen_id', $request->integer('almacen_id')))
-            ->when($request->filled('desde'), fn (Builder $q) => $q->whereDate('fecha', '>=', $request->input('desde')))
-            ->when($request->filled('hasta'), fn (Builder $q) => $q->whereDate('fecha', '<=', $request->input('hasta')));
+            ->when($request->filled('estado'), fn (Builder $q) => $q->where('estado', $request->input('estado')));
 
         $sort = in_array($request->input('sort'), ['numero', 'fecha', 'fecha_limite', 'estado'], true) ? $request->input('sort') : 'fecha';
         $dir = $request->input('dir') === 'asc' ? 'asc' : 'desc';
         $perPage = in_array((int) $request->input('per_page'), [10, 20, 50, 100], true) ? (int) $request->input('per_page') : 20;
+
+        if ($this->quiereCsv($request)) {
+            return $this->exportarCsv($query->orderBy($sort, $dir)->orderByDesc('id'), 'requerimientos', [
+                'Número' => fn ($r) => $r->numero,
+                'Fecha' => fn ($r) => self::fechaCsv($r->fecha),
+                'Fecha límite' => fn ($r) => self::fechaCsv($r->fecha_limite),
+                'Almacén' => fn ($r) => $r->almacen?->nombre,
+                'Estado' => fn ($r) => self::textoCsv($r->estado),
+                'Ítems' => fn ($r) => $r->detalles_count,
+                'Proveedores invitados' => fn ($r) => $r->invitaciones_count,
+                'Cotizaciones recibidas' => fn ($r) => $r->cotizaciones_count,
+                'Ítems adjudicados' => fn ($r) => $r->adjudicados_count,
+                'Usuario' => fn ($r) => $r->usuario?->name,
+                'Observación' => fn ($r) => $r->observacion,
+            ]);
+        }
 
         return Inertia::render('compras/requerimientos/Index', [
             'registros' => $query->orderBy($sort, $dir)->orderByDesc('id')->paginate($perPage)->withQueryString(),
@@ -61,13 +89,13 @@ class RequerimientoController extends Controller
                 'q' => $request->input('q', ''),
                 'estado' => $request->input('estado', ''),
                 'almacen_id' => $request->input('almacen_id', ''),
-                'desde' => $request->input('desde', ''),
-                'hasta' => $request->input('hasta', ''),
+                'desde' => $desde,
+                'hasta' => $hasta,
                 'sort' => $sort,
                 'dir' => $dir,
                 'per_page' => $perPage,
             ],
-            'conteo' => SolicitudCotizacion::query()->selectRaw('estado, count(*) as total')->groupBy('estado')->pluck('total', 'estado'),
+            'conteo' => $filtrada()->selectRaw('estado, count(*) as cantidad')->groupBy('estado')->pluck('cantidad', 'estado'),
             'almacenes' => Almacen::query()->orderBy('codigo')->get(['id', 'codigo', 'nombre']),
         ]);
     }
@@ -87,7 +115,7 @@ class RequerimientoController extends Controller
         return $this->ok("Requerimiento {$solicitud->numero} registrado.", $solicitud);
     }
 
-    public function show(SolicitudCotizacion $requerimiento): Response
+    public function show(SolicitudCotizacion $requerimiento, TrazabilidadCompras $trazabilidad): Response
     {
         $requerimiento->load([
             'almacen:id,codigo,nombre',
@@ -139,6 +167,7 @@ class RequerimientoController extends Controller
                     ->orderBy('numero')
                     ->get(['id', 'numero', 'fecha', 'fecha_entrega', 'proveedor_id', 'moneda_id', 'condicion_pago', 'subtotal', 'igv', 'total', 'estado']),
             ],
+            'trazabilidad' => $trazabilidad->desdeRequerimiento($requerimiento),
             'proveedores' => Proveedor::query()->where('activo', true)->orderBy('razon_social')
                 ->get(['id', 'numero_documento', 'razon_social', 'moneda_id', 'dias_credito']),
             'monedas' => Moneda::query()->where('activo', true)->orderByDesc('es_base')->get(['id', 'codigo', 'simbolo', 'es_base']),

@@ -11,7 +11,8 @@ import type {
     ItemFormulario,
     ProveedorCatalogo,
 } from '@/components/compras/requerimientos';
-import { Campo, CampoSelect } from '@/components/maestros';
+import { Campo, CampoSelect, ConfirmarAccion } from '@/components/maestros';
+import { useCambiosSinGuardar } from '@/composables/useCambiosSinGuardar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
@@ -117,13 +118,12 @@ const guardar = () => {
     );
 };
 
-const errorEstado = computed(
-    () => (form.errors as Record<string, string | undefined>).estado,
-);
-
 const cancelar = r
     ? RequerimientoController.show(r.id)
     : RequerimientoController.index();
+
+// Aviso al abandonar el formulario con cambios sin guardar
+const salida = useCambiosSinGuardar(() => form.isDirty && !form.processing);
 </script>
 
 <template>
@@ -163,13 +163,6 @@ const cancelar = r
                 </Button>
             </div>
         </div>
-
-        <p
-            v-if="errorEstado"
-            class="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-        >
-            {{ errorEstado }}
-        </p>
 
         <div class="grid items-start gap-3 xl:grid-cols-[1fr_340px]">
             <div class="grid content-start gap-3">
@@ -231,4 +224,13 @@ const cancelar = r
             </aside>
         </div>
     </form>
+    <ConfirmarAccion
+        v-model:abierto="salida.abierto.value"
+        titulo="¿Salir sin guardar?"
+        texto-confirmar="Salir y descartar"
+        destructivo
+        @confirmar="salida.salir"
+    >
+        Hay cambios que todavía no se han guardado. Si sales ahora se perderán.
+    </ConfirmarAccion>
 </template>

@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
- * Comprobante de compra del proveedor. tipo_comprobante: FACTURA, BOLETA, NOTA_CREDITO, NOTA_DEBITO.
+ * Comprobante de compra del proveedor. tipo_comprobante: FACTURA, BOLETA, NOTA_VENTA, OTRO, NOTA_CREDITO, NOTA_DEBITO.
  * Las notas apuntan al comprobante que modifican con compra_referencia_id.
  */
 #[Table('compras')]

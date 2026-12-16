@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { ChevronRight } from '@lucide/vue';
-import { useStorage } from '@vueuse/core';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import {
     Collapsible,
     CollapsibleContent,
@@ -12,8 +11,10 @@ import {
     SidebarGroup,
     SidebarGroupLabel,
     SidebarMenu,
+    SidebarMenuBadge,
     SidebarMenuButton,
     SidebarMenuItem,
+    SidebarSeparator,
     useSidebar,
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
@@ -21,14 +22,14 @@ import type { NavItem } from '@/types';
 
 const props = defineProps<{
     items: NavItem[];
-    /** Con etiqueta, el grupo se puede plegar; su estado se recuerda entre sesiones. */
+    /** Con etiqueta, el grupo se puede plegar durante la sesión. Arranca siempre abierto. */
     label?: string;
 }>();
 
 const { isCurrentUrl } = useCurrentUrl();
 const { state } = useSidebar();
 
-const plegados = useStorage<string[]>('sidebar-grupos-plegados', []);
+const plegado = ref(false);
 
 const contieneActual = computed(() =>
     props.items.some((item) => isCurrentUrl(item.href)),
@@ -36,25 +37,24 @@ const contieneActual = computed(() =>
 
 // Con el menú reducido a iconos los grupos siempre se muestran (no hay etiqueta para desplegarlos)
 const abierto = computed({
-    get: () =>
-        !props.label ||
-        state.value === 'collapsed' ||
-        !plegados.value.includes(props.label),
+    get: () => !props.label || state.value === 'collapsed' || !plegado.value,
     set: (valor: boolean) => {
-        if (!props.label) {
+        if (!props.label || state.value === 'collapsed') {
             return;
         }
 
-        plegados.value = valor
-            ? plegados.value.filter((g) => g !== props.label)
-            : [...plegados.value, props.label];
+        plegado.value = !valor;
     },
 });
 </script>
 
 <template>
-    <Collapsible v-model:open="abierto" as-child>
-        <SidebarGroup class="px-2 py-0">
+    <Collapsible v-model:open="abierto" default-open as-child>
+        <SidebarGroup class="px-2 py-0 group-data-[collapsible=icon]:px-1">
+            <SidebarSeparator
+                v-if="label"
+                class="mx-auto my-1 hidden h-px w-4 group-data-[collapsible=icon]:block"
+            />
             <SidebarGroupLabel
                 v-if="label"
                 as-child
@@ -88,6 +88,13 @@ const abierto = computed({
                                 <span>{{ item.title }}</span>
                             </Link>
                         </SidebarMenuButton>
+                        <SidebarMenuBadge
+                            v-if="item.badge"
+                            class="bg-destructive/10 text-destructive"
+                            :title="item.badgeTitulo"
+                        >
+                            {{ item.badge > 99 ? '99+' : item.badge }}
+                        </SidebarMenuBadge>
                     </SidebarMenuItem>
                 </SidebarMenu>
             </CollapsibleContent>

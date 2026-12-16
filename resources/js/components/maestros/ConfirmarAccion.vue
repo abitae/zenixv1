@@ -48,6 +48,10 @@ const emit = defineEmits<{ confirmar: [] }>();
                     /></DialogDescription>
                 </div>
             </DialogHeader>
+            <!-- Campos adicionales (p. ej. motivo de anulación) -->
+            <div v-if="$slots.extra" class="pl-12">
+                <slot name="extra" />
+            </div>
             <DialogFooter>
                 <Button variant="outline" size="sm" @click="abierto = false"
                     >Cancelar</Button

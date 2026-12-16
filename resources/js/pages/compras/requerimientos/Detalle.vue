@@ -29,6 +29,8 @@ import type {
     Requerimiento,
 } from '@/components/compras/requerimientos';
 import ResumenRequerimiento from '@/components/compras/ResumenRequerimiento.vue';
+import Trazabilidad from '@/components/compras/Trazabilidad.vue';
+import type { DatosTrazabilidad } from '@/components/compras/Trazabilidad.vue';
 import { ConfirmarAccion, Etiqueta } from '@/components/maestros';
 import { Button } from '@/components/ui/button';
 import { fecha } from '@/lib/formato';
@@ -40,6 +42,7 @@ const props = defineProps<{
     monedas: MonedaOpcion[];
     tiposCambio: Record<number, number>;
     igv: number;
+    trazabilidad: DatosTrazabilidad;
 }>();
 
 defineOptions({
@@ -204,11 +207,6 @@ const eliminarCotizacion = (c: Cotizacion) => {
     cotizacionAEliminar.value = c;
     accion.value = 'eliminarCotizacion';
 };
-
-/** Errores de reglas de negocio (p. ej. estado no permitido) devueltos por el servidor. */
-const errorEstado = computed(
-    () => (page.props.errors as Record<string, string | undefined>).estado,
-);
 </script>
 
 <template>
@@ -290,12 +288,11 @@ const errorEstado = computed(
             </div>
         </div>
 
-        <p
-            v-if="errorEstado"
-            class="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-        >
-            {{ errorEstado }}
-        </p>
+        <Trazabilidad
+            v-if="r.estado !== 'BORRADOR'"
+            :traza="trazabilidad"
+            :actual="{ tipo: 'requerimiento', id: r.id }"
+        />
 
         <!-- Pestañas -->
         <div class="flex gap-1 border-b" role="tablist">

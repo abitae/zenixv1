@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
 import { Printer } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import OrdenCompraController from '@/actions/App/Http/Controllers/Compras/OrdenCompraController';
@@ -51,8 +52,12 @@ const imprimir = (o: OrdenCompraResumen) => {
                     class="border-t hover:bg-muted/30"
                     :class="{ 'opacity-60': o.estado === 'ANULADA' }"
                 >
-                    <td class="px-3 py-2 font-mono text-xs font-medium">
-                        {{ o.numero }}
+                    <td class="px-3 py-2">
+                        <Link
+                            :href="OrdenCompraController.show(o.id)"
+                            class="font-mono text-xs font-medium text-primary hover:underline"
+                            >{{ o.numero }}</Link
+                        >
                     </td>
                     <td class="px-3 py-2">
                         <div class="font-medium">

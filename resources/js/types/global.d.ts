@@ -20,6 +20,11 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
+            /** Contadores de pendientes para el sidebar (null sin sesión). */
+            pendientes: {
+                ordenes_entrega_vencida: number;
+                cuentas_vencidas: number;
+            } | null;
             [key: string]: unknown;
         };
     }

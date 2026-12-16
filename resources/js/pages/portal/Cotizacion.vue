@@ -101,11 +101,6 @@ const subtotal = computed(() =>
 const ofertados = computed(
     () => form.lineas.filter((l) => l.disponible).length,
 );
-const errores = computed(
-    () => form.errors as Record<string, string | undefined>,
-);
-const cantidadErrores = computed(() => Object.keys(form.errors).length);
-
 const enviadaEl = computed(() =>
     props.cotizacion?.actualizada
         ? new Date(props.cotizacion.actualizada).toLocaleString('es-PE', {
@@ -239,17 +234,6 @@ const enviar = () =>
                     Puede corregirla y volver a enviarla mientras no se
                     adjudique.
                 </div>
-            </div>
-        </div>
-        <div
-            v-if="cantidadErrores"
-            class="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
-        >
-            <div class="font-medium">
-                {{ errores.estado ?? 'Revise los datos marcados en rojo.' }}
-            </div>
-            <div v-if="errores.lineas" class="text-xs">
-                {{ errores.lineas }}
             </div>
         </div>
 

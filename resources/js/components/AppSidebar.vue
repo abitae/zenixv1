@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import {
     BadgePercent,
     ClipboardList,
     Building2,
     Coins,
     CreditCard,
+    FileSpreadsheet,
     FlaskConical,
     FolderTree,
     Hash,
     LayoutGrid,
     Package,
     Pill,
+    Receipt,
     Ruler,
+    ShoppingCart,
     Tags,
     Truck,
     Users,
+    Wallet,
     Warehouse,
 } from '@lucide/vue';
 import AppLogo from '@/components/AppLogo.vue';
@@ -29,15 +33,20 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    SidebarRail,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import compras from '@/routes/compras';
 import configuracion from '@/routes/configuracion';
 import productos from '@/routes/productos';
 import terceros from '@/routes/terceros';
+import { computed } from 'vue';
 import type { NavItem } from '@/types';
 
-const grupos: { label?: string; items: NavItem[] }[] = [
+const page = usePage();
+const pendientes = computed(() => page.props.pendientes);
+
+const grupos = computed<{ label?: string; items: NavItem[] }[]>(() => [
     {
         items: [{ title: 'Dashboard', href: dashboard(), icon: LayoutGrid }],
     },
@@ -45,9 +54,33 @@ const grupos: { label?: string; items: NavItem[] }[] = [
         label: 'Compras',
         items: [
             {
-                title: 'Requerimientos y cotizaciones',
+                title: 'Requerimientos',
                 href: compras.requerimientos.index(),
                 icon: ClipboardList,
+            },
+            {
+                title: 'Cotizaciones',
+                href: compras.cotizaciones.index(),
+                icon: FileSpreadsheet,
+            },
+            {
+                title: 'Órdenes de compra',
+                href: compras.ordenes_compra.index(),
+                icon: ShoppingCart,
+                badge: pendientes.value?.ordenes_entrega_vencida,
+                badgeTitulo: 'Órdenes con la fecha de entrega vencida',
+            },
+            {
+                title: 'Comprobantes de compra',
+                href: compras.comprobantes.index(),
+                icon: Receipt,
+            },
+            {
+                title: 'Cuentas por pagar',
+                href: compras.cuentas_pagar.index(),
+                icon: Wallet,
+                badge: pendientes.value?.cuentas_vencidas,
+                badgeTitulo: 'Comprobantes vencidos por pagar',
             },
         ],
     },
@@ -124,7 +157,7 @@ const grupos: { label?: string; items: NavItem[] }[] = [
             },
         ],
     },
-];
+]);
 </script>
 
 <template>
@@ -153,6 +186,7 @@ const grupos: { label?: string; items: NavItem[] }[] = [
         <SidebarFooter>
             <NavUser />
         </SidebarFooter>
+        <SidebarRail />
     </Sidebar>
     <slot />
 </template>

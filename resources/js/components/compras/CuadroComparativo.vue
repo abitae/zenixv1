@@ -304,13 +304,6 @@ const reabrir = () =>
                 </div>
             </div>
 
-            <p
-                v-if="form.errors.selecciones || errores.estado"
-                class="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-            >
-                {{ form.errors.selecciones ?? errores.estado }}
-            </p>
-
             <!-- Matriz -->
             <div class="overflow-x-auto rounded-lg border bg-card shadow-xs">
                 <table class="w-full border-collapse text-sm">
