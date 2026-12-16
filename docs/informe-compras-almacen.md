@@ -86,4 +86,6 @@ git diff --check
 
 **Pendientes de validación**. Probar desconexión y respuestas desordenadas de duplicados en navegador, confirmación del cuadre, diálogos y guardado por teclado con datos completos en los cinco formularios. Revisar contraste y navegación asistida en todos los detalles. Medir las metas de productividad con operadores antes de atribuir reducciones del 30 % en tiempo o 50 % en uso del mouse. Verificar p95 de búsquedas y listados en infraestructura representativa. Los límites existentes de lotes y otras consultas ajenas a los selectores de órdenes siguen vigentes.
 
+El módulo de Ventas consume `ConsultaStock`, `MovimientoInventario`, `Numerador` y los selectores de este informe sin cambiar sus contratos. Generalizó `BuscadorProductos` (prop `url`), `SelectorDocumento` (modo `clientes`) y `EstadoDocumento` (`textoSelector`), y añadió la serie `COTIZACION_VENTA`. Ver [el informe de Ventas](informe-ventas.md). Con Ventas, la suite completa pasa 99 pruebas con 1616 aserciones.
+
 Al continuar, conservar la distinción entre ingreso directo y facturación de una recepción, la validación del servidor, los bloqueos de orden y los controles de aprobación de ajustes. Actualizar este documento al modificar contratos o resultados.

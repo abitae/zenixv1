@@ -10,9 +10,11 @@
 - **Configuración.** Se admite Nota de ingreso global y se muestran seis dígitos para el correlativo. Las escrituras comprueban retrocesos, identidad de series numeradas y sustitución de la última serie activa. Se protege la moneda base y la sucursal principal. Empresa admite quitar la última cuenta bancaria mediante una marca explícita. Los parámetros sin implementación operativa quedan identificados. Se impiden cambios de método de costeo, stock negativo y venta bajo costo. No se implementó FIFO ni se modificó la valorización histórica.
 - **Uso con teclado.** Se asociaron etiquetas y controles, se agregó acceso directo a direcciones y se reforzaron el foco de errores, Ctrl+Enter para guardar y la confirmación de descarte en formularios.
 
+- **Ventas.** Se agregaron las pantallas `ventas.*` al catálogo de permisos, con auxiliares y alias en `AccesoMaestros` y sus pruebas en `AccesosTest`. Ventas usa el crédito en PEN, el bloqueo, la lista y el vendedor del cliente. Ver [el informe de Ventas](informe-ventas.md).
+
 ## Puesta en marcha
 
-Preparar el correo de una cuenta activa y verificada antes de migrar. En la ventana de despliegue, compilar con `npm run build`, ejecutar `php artisan migrate` y designar al primer administrador con `php artisan zenix:administrador correo@empresa.com`, sustituyendo el ejemplo. Comprobar el acceso y asignar permisos a cada colaborador. La migración por sí sola deja todas las cuentas existentes sin acceso operativo. El seeder de demostración designa a `admin@zenix.test` exclusivamente para datos de ejemplo. No ejecutar el seeder de demostración en producción.
+Preparar el correo de una cuenta activa y verificada antes de migrar. En la ventana de despliegue, compilar con `npm run build`, ejecutar `php artisan migrate` y designar al primer administrador con `php artisan zenix:administrador correo@empresa.com`, sustituyendo el ejemplo. Comprobar el acceso y asignar permisos a cada colaborador. La migración por sí sola deja todas las cuentas existentes sin acceso operativo. El seeder de demostración designa a `admin@open9.dev` (antes `admin@zenix.test`) exclusivamente para datos de ejemplo. No ejecutar el seeder de demostración en producción.
 
 ## Verificación posterior
 

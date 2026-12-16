@@ -12,13 +12,15 @@ use Illuminate\Support\Str;
  * Usuarios de prueba y vendedores.
  *
  * Todos los usuarios usan la contraseña de prueba "password".
- *   admin@zenix.test, gerente@zenix.test, compras@zenix.test   → acceso a las 4 sucursales
+ *   admin@open9.dev (administrador), gerente@zenix.test, compras@zenix.test → acceso a las 4 sucursales
  *   almacen{N}@zenix.test, caja{N}@zenix.test                    → solo la sucursal N (1..4)
  *   vendedor{N}{M}@zenix.test                                     → vendedor M de la sucursal N
  */
 class UsuarioSeeder extends Seeder
 {
     use SeederHelpers;
+
+    public const ADMINISTRADOR = 'admin@open9.dev';
 
     public const VENDEDORES_POR_SUCURSAL = 3;
 
@@ -32,7 +34,7 @@ class UsuarioSeeder extends Seeder
             return DB::table('users')->insertGetId([
                 'name' => $nombre,
                 'email' => $email,
-                'rol' => $email === 'admin@zenix.test' ? 'administrador' : 'colaborador',
+                'rol' => $email === self::ADMINISTRADOR ? 'administrador' : 'colaborador',
                 'email_verified_at' => now(),
                 'password' => $password,
                 'remember_token' => Str::random(10),
@@ -42,8 +44,8 @@ class UsuarioSeeder extends Seeder
         };
 
         $pivot = [];
-        foreach ([['Administrador', 'admin'], ['Gerente General', 'gerente'], ['Jefe de Compras', 'compras']] as [$nombre, $usuario]) {
-            $id = $crear($nombre, "{$usuario}@zenix.test", $almacenes[0]);
+        foreach ([['Administrador', self::ADMINISTRADOR], ['Gerente General', 'gerente@zenix.test'], ['Jefe de Compras', 'compras@zenix.test']] as [$nombre, $email]) {
+            $id = $crear($nombre, $email, $almacenes[0]);
             foreach ($almacenes as $almacenId) {
                 $pivot[] = ['user_id' => $id, 'almacen_id' => $almacenId];
             }
