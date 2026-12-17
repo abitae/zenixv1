@@ -1,1 +1,0 @@
-var e={PENDIENTE:{label:`Por facturar`,tono:`ambar`},PARCIAL:{label:`Facturada en parte`,tono:`azul`},FACTURADA:{label:`Facturada`,tono:`verde`}},t=t=>t.estado===`ANULADA`?{label:`Anulada`,tono:`rojo`}:e[t.estado_facturacion]??{label:t.estado_facturacion,tono:`gris`};export{t};
